@@ -1,229 +1,91 @@
-# Code Repository Cataloguer
+# Code Analyzer
 
-A local Python repository analysis tool. It can run as a standalone Flask application or be imported as a reusable analysis module through `code_analyzer.CodeAnalyzer`.
+**Repository structure, source relationships, similarity, and ATLAS inspection**
 
-The streamlining pass preserves the existing repository explorer, source preview, dependency views, similarity tools, clustering, duplicate-candidate analysis, repository switching, and safe function-move workflow. It does **not** add a terminal, virtual-environment manager, general-purpose code editor, debugger, or IDE analysis; those belong to the future unifying Project Assistant host.
+**PREPARED & AUTHORED BY BRYAN PORTILLO**
+Code Analyzer software integration and documentation · External research-software edition · 4 December 2026
 
-## Architecture
+Code Analyzer (distributed from the **Code Repository Cataloguer** repository) is a local Python application for understanding source repositories. Its standalone browser brings together structural maps, definitions and dependencies, function-level similarity, duplicate candidates, and a limited, read-only ATLAS source inspection view. The analysis engine can also be used without the browser through the `code_analyzer.CodeAnalyzer` Python API.
 
-```text
-Standalone Flask UI
-        |
-        v
-   CodeAnalyzer        <-- public integration boundary
-        |
-  +-----+-----------------------------+
-  |           |           |           |
-Catalog    Similarity   Sessions    Refactor
-  |           |
-  |        +--+------------------+
-  |        |        |       |    |
-  |      Matrix  Clusters  Dupes Graph
-  |
-Python AST/indexing/dependency model
-```
+The Python AST catalog and the ATLAS structural provider are **separate analysis pathways**. The ATLAS provider is based on a CPS Analysis Lab parser snapshot; its output is unverified structural evidence, not a validated implementation of hardware semantics or IEEE 716 compliance.
 
-The reusable package does not import Flask. The standalone web UI is under `code_analyzer/web/` and delegates analysis work to the public façade.
+## At a glance
 
-## Public Python API
+| Capability | What it provides |
+| --- | --- |
+| Repository Map | Interactive repository tree, symbol map, calls, imports, similarity, and duplication lenses |
+| Symbol inspection | File, class, function, and method navigation with source and relationship context |
+| Dependencies and definitions | Python import relationships, import-usage context, and searchable definitions |
+| Similarity | Pairwise function comparisons, full or windowed matrices, nearest neighbors, and CSV export |
+| Duplication and clustering | Candidate duplicate pairs, repository-level duplication metrics, K-means groups and PCA visualization |
+| ATLAS · CPS | Read-only `.as`, `.atl`, and `.atlas` inventory and structural inspection, with diagnostics and source spans |
+| Controlled source change | Preview/apply/undo for eligible top-level Python function moves, with change safeguards |
+| Python API and report | Reusable `CodeAnalyzer` interface and an HTML catalog-report command |
+| Optional PAH integration | Independently launched module processes and repository-context handoff when supported by the host |
 
-```python
-from code_analyzer import CodeAnalyzer
+## Quick start — standalone browser
 
-analyzer = CodeAnalyzer("/path/to/python/project")
-
-catalog = analyzer.catalog()
-comparison = analyzer.compare("function:pkg.a", "function:pkg.b")
-matrix = analyzer.similarity_matrix()
-duplicates = analyzer.duplicate_candidates()
-clusters = analyzer.clusters(k=4)
-```
-
-The future unified application should use this façade instead of importing analyzer internals or Flask routes.
-
-## Install
-
-Core analysis only:
+Requires **Python 3.10+**, the appropriate Python dependencies, and a local repository to analyze. The browser requires Flask and a compatible local `pah-shared` installation (`>=0.4,<0.5`). Install that package from your trusted local PAH_Shared source or wheel.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-core.txt
+python -m pip install -e '.[web]'
+python run.py /absolute/path/to/python/repository
 ```
 
-Standalone Flask application:
+Open **http://127.0.0.1:5000**. If `pah-shared` is not already available to pip, install its local package first; see [INSTALL.md](INSTALL.md) for the installation variants, offline dependency guidance and Windows notes.
+
+### Core Python API (without the browser)
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -e .
 ```
 
-## Run the standalone application
+```python
+from code_analyzer import CodeAnalyzer
 
-Canonical launcher:
+analyzer = CodeAnalyzer("/absolute/path/to/python/repository")
+catalog = analyzer.catalog()
+source_files = analyzer.lookup_source_files(limit=20)
+```
+
+For an independent HTML catalog report:
 
 ```bash
-python run.py /path/to/project
+code-catalog-report /absolute/path/to/python/repository -o catalog_report.html
 ```
 
-The previous launcher remains supported:
+The legacy `python codebase_catalog.py ...` command remains supported.
 
-```bash
-python app.py /path/to/project
-```
+## Working in the interface
 
-Open `http://127.0.0.1:5000`.
+1. Choose a local repository when starting Code Analyzer. Use **Open repository** or **Reanalyze** to change or refresh it later.
+2. Start at **Repository Map** to explore the source tree. Choose Structure, Calls, Imports, Similarity or Duplication, and inspect a symbol in the right-hand panel.
+3. Use **Dependencies** and **Definitions** to locate imports, symbol identities and source relationships.
+4. Use **Similarity** for comparisons, complete-matrix export, duplicate candidates, and function clusters.
+5. Use **ATLAS · CPS** for supported ATLAS source files. This is read-only and does **not** turn ATLAS files into Python similarity or refactoring inputs.
 
-Windows PowerShell:
+See [USER_MANUAL.md](USER_MANUAL.md) for workflow instructions, data interpretation, exported artifacts, safety constraints and troubleshooting.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python run.py C:\path\to\project
-```
+## Standalone application or PAH integration?
 
-## Generate a standalone HTML catalog
+Code Analyzer is a standalone application: it owns its repository analysis, local caches, optional source changes and user interface. **Project Assistant Host (PAH)** is a separate orchestrator; it may supply a selected repository, launch independently supervised module processes and expose module status. It does not become the owner of Code Analyzer's parsing or similarity algorithms. Installation and availability of these integrations depend on the installed PAH environment. See [INSTALL.md](INSTALL.md).
 
-The original report command remains available:
+## Scope and interpretation
 
-```bash
-python codebase_catalog.py /path/to/project -o codebase_catalog_report.html
-```
+- Python relationship and similarity views are derived from static analysis. They are **not** proofs of runtime behavior or program equivalence.
+- ATLAS results are structural **candidates** from an integrated CPS Analysis Lab parser snapshot. Semantic validation and similarity are **not** advertised ATLAS provider capabilities.
+- Analyzed repositories may acquire disposable `.codebase_catalog/` indexes, similarity caches, and transaction/backup records. Do not treat them as source or push them into unrelated repositories.
+- Safe function moves can modify source files; always review the preview and maintain a separate version-controlled backup.
+- The core interface does **not** include a general-purpose IDE, debugger, terminal, or arbitrary source editor.
 
-## Existing standalone functionality retained
+## Documentation
 
-### Repository exploration
+- [User Manual](USER_MANUAL.md) — interface and research workflows
+- [Installation Guide](INSTALL.md) — standalone core, browser and PAH integration
+- `MODULE.md` — existing programmatic integration boundary (retained pending the release-cleanup phase)
 
-- containment/directory tree
-- Python modules, classes, functions, and methods
-- definition search
-- source preview
-- multi-resolution dependency views
-- internal and external dependency information
-- dependency import-duplication hierarchy
+## Attribution and antecedents
 
-### Pairwise similarity
-
-The Similarity view compares two functions or methods using:
-
-- namespaced bag-of-descriptor representations extracted from indexed source
-- rooted incoming/outgoing call neighborhoods
-- adjustable context depth
-- geometric distance decay
-- fixed internal-edge weight `1.0`
-- adjustable external-import weight, default `0.20`
-- per-depth and matched-node explanations
-
-At each call-neighborhood depth the score compares the full Cartesian product of functions in the two layers. Distance decay is applied to the resulting per-depth score; no greedy or one-to-one matching is used.
-
-### Global similarity matrix
-
-The analyzer can compute the all-function similarity matrix using the same pairwise engine and selected analysis configuration.
-
-### K-means clustering
-
-The cluster view treats each row of the global similarity matrix as a function similarity profile, applies deterministic K-means, and uses a two-dimensional PCA projection for the interactive display. Cluster-level common factors are also reported.
-
-### Duplicate-function candidates
-
-Every unordered function/method pair can be compared using the same rooted-neighborhood configuration. Results can be filtered by threshold and ranked by similarity, with shared descriptor factors and evidence summaries.
-
-Repository-level duplication-health metrics include:
-
-- duplication burden
-- function coverage
-- duplicate pair rate
-- mean nearest-neighbor similarity
-
-The browser can retain a local baseline for before/after refactoring comparison.
-
-### Dependency import-duplication hierarchy
-
-The Dependencies view retains both:
-
-- list view
-- directory hierarchy
-
-It distinguishes likely redundant imports within one module from shared-dependency hotspots across modules and supports internal/external filtering.
-
-### Repository switching
-
-The standalone application retains:
-
-- `GET /api/repository/current`
-- `POST /api/repository/open`
-- `POST /api/repository/reload`
-
-Repository switching rebuilds repository-scoped analysis state without restarting Flask.
-
-### Safe top-level function moves
-
-The existing object-level move workflow is retained for standalone compatibility:
-
-- AST-derived source range
-- preview before apply
-- rejects methods/nested functions/same-file moves/duplicate target names
-- validates changed files with `ast.parse`
-- stale-plan protection using file hashes
-- atomic writes
-- backups under `.codebase_catalog/backups/`
-- undo last move
-- warnings for imports that may need manual updating
-
-The future unified host is expected to provide normal code editing separately; this legacy refactor feature remains because streamlining must not remove existing functionality.
-
-## Tests
-
-```bash
-pytest -q
-```
-
-The test suite covers the original similarity/duplication behavior plus the new public API and compatibility imports.
-
-## Module boundary
-
-See `MODULE.md` and `docs/ARCHITECTURE.md` before adding cross-cutting functionality.
-
-## Repository Map MVP
-
-The standalone web interface now includes a three-pane Repository Map intended for repository comprehension rather than only reporting analysis results:
-
-- Repository tree: locate directories, modules, classes, functions, and methods.
-- Repository Map: switch between Structure, Calls, Imports, Similarity, and Duplication lenses.
-- Symbol Inspector: inspect source, metadata, calls/callers, and imported dependencies used by the selected symbol.
-- Call Path view: follow statically resolved incoming and outgoing call neighborhoods by hop depth, including an **All reachable** mode that traverses until no new call-graph nodes are discovered.
-- Scrollable map workspace: layouts expand beyond the visible viewport instead of compressing nodes into a fixed SVG.
-- Interactive navigation: drag nodes to rearrange them, drag empty canvas space to pan, use scrollbars to move through larger graphs, and zoom/fit/center the map with dedicated controls.
-- Hover emphasis: hovering a node fades unrelated nodes/edges so its immediate relationships are easier to read.
-- Full call-network export: download the current map as reusable JSON, GraphML, Graphviz DOT, or presentation-ready SVG. JSON exports retain node/edge metadata and traversal depth information rather than flattening the graph into an image.
-
-The catalog also records `uses_import` relationships from functions/methods to imported modules or external packages when the imported binding is referenced inside that definition. This is separate from module-level `imports` relationships and is intended to answer which code symbols actually use a dependency.
-
-Similarity and duplication map lenses use the same context-depth, distance-decay, and external-import-weight controls as the existing similarity analyses.
-
-### P5-04 — Shared similarity matrix presentation
-
-The similarity matrix is rendered by the installed local `pah-shared>=0.3`
-component, not a second Code Analyzer table engine. Cell activation still
-opens the selected function-pair comparison. The old CSV button continues to
-export the complete, unfiltered matrix using PAH_Shared's CSV writer; the
-component's own controls additionally export filtered/sorted views and image
-and LaTeX formats. Source indexing and pairwise calculations remain owned
-by Code Analyzer. Install the local PAH_Shared wheel before starting the web
-UI. No external assets or services are required.
-
-## Rebuildable source evidence index
-
-The optional project-local SQLite source/symbol/dependency index supports
-bounded search and transparent refresh without replacing AST analysis or
-existing source-transform operations. See [P5-11 source index design](docs/P5_11_SOURCE_INDEX.md).
-
-### P5-12 similarity persistence and large matrices
-
-Similarity matrix, nearest-neighbor, duplicate, and cluster queries automatically
-reuse exact, repository-local measurements in `.codebase_catalog/similarity_pairs.sqlite3`.
-The cache is disposable and recomputed as needed; it never changes the matching
-algorithm or replaces source. For repositories with more than 80 functions, the
-matrix browser requests exact 25×25 windows rather than loading the whole matrix
-at once. The Download CSV button still exports the **complete** matrix.
-See `docs/P5_12_SIMILARITY_CACHE.md` for ownership, invalidation and limitations.
+**Documentation author: Bryan Portillo.** Code Analyzer's integrated application and research-software work are presented here with attribution to Bryan Portillo. Its ATLAS parser engine is a copied snapshot of the **CPS Analysis Lab** implementation and should not be represented as independently originated by this repository. The Python language AST facilities, dependencies and other referenced work retain their separate origins. These statements describe the documented implementation; they are not independent proof of historical contribution or ownership.
