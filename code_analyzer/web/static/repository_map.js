@@ -18,6 +18,7 @@
     selectedId: nodes.has(initialFocus) ? initialFocus : catalog.root_node_id,
     viewMode: mapQuery.get("map_view") === "call-path" ? "call-path" : "symbol",
     lens: knownLenses.has(savedLens) ? savedLens : "structure",
+    renderer: isMapWindow && mapQuery.get("map_renderer") === "shared" ? "shared" : "classic",
     persistentHighlight: false,
     requestSerial: 0,
     zoom: 1,
@@ -31,6 +32,14 @@
     pan: null,
   };
   const neighborCache = new Map();
+  const pageIdentity = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let sharedModulePromise = null;
+  let sharedStylesheet = null;
+  let sharedWorkbench = null;
+  let activeSharedSnapshot = null;
+  const sharedHost = document.getElementById("repository-map-shared");
+  const rendererControl = document.getElementById("repository-map-renderer");
+  if (rendererControl) rendererControl.value = mapState.renderer;
   // Detaching loads the same standalone Code Analyzer report, with independent
   // controls and the selected node/lens carried through. No graph semantics
   // or source artifacts are serialized into an unsafe HTML popup.
@@ -893,6 +902,7 @@
   function exportCurrentGraph(format) {
     const graphData = mapState.currentGraph;
     if (!graphData?.ids?.length) return;
+    if (activeSharedSnapshot && ["svg", "png"].includes(format)) return; // shared toolbar owns graphical exports
     const base = `${safeFilename(catalog.project_name)}-${safeFilename(mapState.viewMode === "call-path" ? "call-path" : mapState.lens)}`;
     if (format === "svg") {
       downloadText(`${base}.svg`, serializeVisibleSvg(), "image/svg+xml;charset=utf-8");
@@ -919,6 +929,159 @@
     } else {
       downloadText(`${base}.json`, `${JSON.stringify(payload, null, 2)}\n`, "application/json;charset=utf-8");
     }
+  }
+
+  // Project the actual owner lens, not a new backend traversal. All identity
+  // tokens here are page-local render generations, not persistent AST IDs.
+  function sharedPresentation(graphData, serial) {
+    const lens = mapState.viewMode === "call-path" ? "calls" : mapState.lens;
+    const rawEdges = JSON.parse(JSON.stringify(graphData.edges));
+    const layout = mapState.viewMode === "call-path" ? layeredLayout(graphData) : radialLayout(graphData);
+    const ids = new Set(graphData.ids);
+    const palette = {
+      module: ["#e9f4fc", "#578bb0"], class: ["#f0edfc", "#8c81bf"],
+      function: ["#e9f6f2", "#4e9b87"], method: ["#e9f6f2", "#4e9b87"],
+      external: ["#fff7e8", "#ae7c28"],
+    };
+    const edgeColors = { calls: "#207db4", imports: "#9a6a12", uses_import: "#9a6a12",
+      similarity: "#6b5fb5", duplication: "#b42332", contains: "#93abc0" };
+    const view = {
+      schema: "pah-shared.graph-view@1",
+      view_id: `code-analyzer:repository-map:${pageIdentity}:${serial}`,
+      source_revision: `page-local-lens-generation:${pageIdentity}:${serial}`,
+      graph_role: `code_analyzer.${lens}_map`,
+      title: `${mapState.viewMode} / ${lens} — supplied lens records`,
+      nodes: graphData.ids.map(id => {
+        const kind = item(id)?.node_type || "unknown";
+        const [fill, stroke] = Object.hasOwn(palette, kind) ? palette[kind] : ["#ffffff", "#93abc0"];
+        return {id, label: label(id), kind,
+          group: graphData.layers ? String(graphData.layers.get(id) ?? 0) : kind,
+          position: layout.positions.get(id),
+          presentation: {fill, stroke, tooltip: qualifiedLabel(id), matched: id === graphData.focusId}};
+      }),
+      edges: rawEdges.map((edge, index) => {
+        if (!ids.has(edge.source_id) || !ids.has(edge.target_id)) throw new Error("Owner lens contains a relationship with an absent endpoint");
+        const type = edge.relationship_type;
+        // Similarity and duplication are pairwise scores, not directional
+        // source dependencies. The owner record and exports are unmodified.
+        const directed = !["similarity", "duplication"].includes(type);
+        return {id: `relationship-${index}`, source: edge.source_id, target: edge.target_id,
+          directed, traceable: type === "calls" || type === "uses_import" || type === "imports" || type === "contains",
+          kind: type, label: type, presentation: {stroke: Object.hasOwn(edgeColors, type) ? edgeColors[type] : "#748da8",
+            dashed: ["imports", "uses_import", "similarity"].includes(type),
+            ...(Number.isFinite(edge.score) ? {annotation: edge.score.toFixed(2)} : {})}};
+      }),
+      display: {layout: "recorded", coverage: {scope: "exhaustive", total_nodes: graphData.ids.length, total_edges: rawEdges.length}},
+    };
+    if (graphData.layers) view.display.group_order = [...new Set(view.nodes.map(n => n.group))].sort((a,b) => Number(a)-Number(b));
+    return {view, rawEdges, serial, edgeById: new Map(view.edges.map((edge, index) => [edge.id, index])), ids};
+  }
+
+  function clearSharedEdgeInspector() {
+    const inspector = document.getElementById("repository-map-edge-inspector");
+    const text = document.getElementById("repository-map-edge-inspector-text");
+    if (text) text.textContent = "";
+    if (inspector) { inspector.hidden = true; inspector.open = false; }
+  }
+
+  function sharedSelection(event) {
+    const snapshot = activeSharedSnapshot;
+    if (!snapshot || snapshot.serial !== mapState.requestSerial ||
+        event.view_id !== snapshot.view.view_id || event.source_revision !== snapshot.view.source_revision ||
+        event.graph_role !== snapshot.view.graph_role) return;
+    if (event.kind === "node" && snapshot.ids.has(event.id)) {
+      clearSharedEdgeInspector();
+      // Exactly the existing Explorer/source navigation and refocus behavior.
+      openNode(event.id);
+    } else if (event.kind === "edge" && snapshot.edgeById.has(event.id)) {
+      const index = snapshot.edgeById.get(event.id);
+      const selected = snapshot.rawEdges[index];
+      const parallel = snapshot.rawEdges.flatMap((edge, i) =>
+        edge.source_id === selected.source_id && edge.target_id === selected.target_id && edge.relationship_type === selected.relationship_type
+          ? [{presentation_id: `relationship-${i}`, record: edge}] : []);
+      const text = document.getElementById("repository-map-edge-inspector-text");
+      const inspector = document.getElementById("repository-map-edge-inspector");
+      if (text) text.textContent = JSON.stringify({presentation_id: event.id,
+        selected_record: selected, parallel_records: parallel}, null, 2);
+      if (inspector) { inspector.hidden = false; inspector.open = true; }
+    }
+  }
+
+  function setSharedVisible(active) {
+    if (sharedHost) sharedHost.hidden = !active;
+    viewport.hidden = active;
+    const note = document.getElementById("repository-map-shared-note");
+    if (note) note.hidden = !active;
+    document.querySelectorAll("[data-map-classic-only]").forEach(control => { control.hidden = active; });
+    document.querySelectorAll("[data-map-classic-export]").forEach(option => { option.hidden = active; option.disabled = active; });
+    const format = document.getElementById("repository-map-export-format");
+    if (active && ["svg", "png"].includes(format?.value)) format.value = "json";
+  }
+
+  function destroyShared() {
+    activeSharedSnapshot = null;
+    const previous = sharedWorkbench;
+    sharedWorkbench = null;
+    previous?.destroy();
+    sharedHost?.replaceChildren();
+    clearSharedEdgeInspector();
+    setSharedVisible(false);
+  }
+
+  function loadSharedGraph() {
+    if (!sharedModulePromise) {
+      // Both URLs are fixed, same-origin offline package assets. No remote fallback.
+      const css = new Promise((resolve, reject) => {
+        const link = document.createElement("link");
+        sharedStylesheet = link;
+        link.rel = "stylesheet";
+        link.href = "/pah-shared/interactive_graph_view.css";
+        link.onload = resolve;
+        link.onerror = () => { link.remove(); reject(new Error("Shared graph stylesheet unavailable")); };
+        document.head.appendChild(link);
+      });
+      sharedModulePromise = css.then(() => import("/pah-shared/interactive_graph_view.mjs")).then(api => {
+        if (typeof api.mountInteractiveGraphWorkbench !== "function") throw new Error("Installed PAH_Shared lacks the graph workbench");
+        return api;
+      }).catch(error => { sharedStylesheet?.remove(); sharedStylesheet = null; sharedModulePromise = null; throw error; });
+    }
+    return sharedModulePromise;
+  }
+
+  function showSharedGraph(api, graphData, serial) {
+    if (serial !== mapState.requestSerial || mapState.renderer !== "shared") return;
+    const snapshot = sharedPresentation(graphData, serial);
+    clearSharedEdgeInspector();
+    activeSharedSnapshot = null;
+    if (sharedWorkbench) {
+      // Keep the same shell, including a live detached window, on refocus.
+      sharedWorkbench.viewer.update(snapshot.view);
+    } else {
+      const next = api.mountInteractiveGraphWorkbench(sharedHost, snapshot.view, {
+        renderMode: "viewport", allowProgressiveRendering: true,
+        edgeAnnotations: true, showEdgeAnnotationControl: true,
+        onSelect: sharedSelection,
+        onViewportChange: frame => { if (frame.selection?.kind !== "edge") clearSharedEdgeInspector(); },
+      });
+      sharedWorkbench = next;
+    }
+    activeSharedSnapshot = snapshot;
+    mapState.currentGraph = graphData;
+    // Do not retain the hidden Classic graph's DOM or stale drag state.
+    svg.replaceChildren();
+    mapState.nodeElements.clear(); mapState.edgeElements = []; mapState.drag = null; mapState.pan = null;
+    setSharedVisible(true);
+    refreshInlineInspector();
+    const context = document.getElementById("repository-map-context");
+    context.textContent = `${qualifiedLabel(mapState.selectedId)} · ${snapshot.view.title}`;
+    const status = document.getElementById("repository-map-status");
+    const traversal = graphData.metadata?.traversal;
+    status.textContent = `${graphData.message} · ${graphData.ids.length} supplied nodes · ${graphData.edges.length} supplied relationships` +
+      (Number.isInteger(traversal?.maximumDepth) ? ` · max hop ${traversal.maximumDepth}` : "") +
+      (traversal?.fullReachable ? " · full reachable closure" : traversal?.fullScope ? " · full selected scope" : "");
+    // Only highlight a real focus present in the supplied lens; never emit a
+    // selection callback during an owner-driven update.
+    if (snapshot.ids.has(graphData.focusId)) sharedWorkbench.viewer.select("node", graphData.focusId, {emitSelection:false});
   }
 
   function renderSvg(graphData) {
@@ -1121,6 +1284,8 @@
   async function renderMap() {
     updateControls();
     const serial = ++mapState.requestSerial;
+    mapState.currentGraph = null; // prevent exporting a preceding lens while loading
+    clearSharedEdgeInspector();
     const status = document.getElementById("repository-map-status");
     const effectiveLens = mapState.viewMode === "call-path" ? "calls" : mapState.lens;
     try {
@@ -1138,16 +1303,39 @@
       } else if (effectiveLens === "imports") {
         graphData = importGraph(mapState.selectedId);
       } else if (effectiveLens === "similarity" || effectiveLens === "duplication") {
+        destroyShared(); // do not expose an obsolete frame while fetching new scientific results
         status.textContent = effectiveLens === "similarity" ? "Finding semantic neighbors…" : "Finding duplicate candidates…";
         graphData = await similarityGraph(mapState.selectedId, effectiveLens === "duplication");
       }
       if (serial !== mapState.requestSerial) return;
-      renderSvg(graphData || graph([], [], mapState.selectedId));
+      graphData = graphData || graph([], [], mapState.selectedId);
+      if (mapState.renderer === "shared" && sharedHost && graphData.ids.length) {
+        try {
+          const api = await loadSharedGraph();
+          if (serial !== mapState.requestSerial) return;
+          showSharedGraph(api, graphData, serial);
+          return;
+        } catch (error) {
+          if (serial !== mapState.requestSerial) return;
+          destroyShared();
+          renderSvg(graphData);
+          status.textContent += ` · Shared preview unavailable: ${error.message}. Showing Classic.`;
+          return;
+        }
+      }
+      destroyShared();
+      renderSvg(graphData);
     } catch (error) {
       if (serial !== mapState.requestSerial) return;
+      destroyShared();
       renderSvg(graph([], [], mapState.selectedId, null, error.message));
     }
   }
+
+  rendererControl?.addEventListener("change", () => {
+    mapState.renderer = rendererControl.value === "shared" ? "shared" : "classic";
+    renderMap();
+  });
 
   document.querySelectorAll("[data-map-view]").forEach(button => {
     button.addEventListener("click", () => {
@@ -1233,6 +1421,7 @@
     url.searchParams.set("map_focus", mapState.selectedId);
     url.searchParams.set("map_view", mapState.viewMode);
     url.searchParams.set("map_lens", mapState.lens);
+    url.searchParams.set("map_renderer", mapState.renderer);
     for (const [name, id] of [
       ["map_depth", "repository-map-depth"],
       ["map_similarity_depth", "repository-map-similarity-depth"],
@@ -1313,6 +1502,8 @@
     setZoom(mapState.zoom + (event.deltaY < 0 ? 0.10 : -0.10));
   }, { passive: false });
 
+  window.addEventListener("pagehide", destroyShared);
+  window.addEventListener("pageshow", event => { if (event.persisted && mapState.renderer === "shared") renderMap(); });
   window.addEventListener("catalog-node-selected", event => {
     const nodeId = event.detail?.nodeId;
     if (!nodeId || !nodes.has(nodeId)) return;

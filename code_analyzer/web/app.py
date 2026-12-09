@@ -50,12 +50,17 @@ def create_app(
 
     @app.get("/pah-shared/<asset>")
     def shared_table_asset(asset: str):
-        """Serve the one installed offline table implementation, without copying it."""
-        if asset not in {"table.css", "table_view.mjs", "table_component.mjs", "table_exports.mjs"}:
+        """Serve only approved local assets from the installed shared package."""
+        if asset not in {"table.css", "table_view.mjs", "table_component.mjs", "table_exports.mjs",
+                         "interactive_graph_view.mjs", "interactive_graph_view.css"}:
             abort(404)
-        from pah_shared import static_asset
+        try:
+            from pah_shared import static_asset
+            content = static_asset(asset).read_bytes()
+        except (ImportError, OSError, ValueError, KeyError):
+            abort(503, description="Approved PAH_Shared asset is unavailable in the installed package.")
         mime = "text/css" if asset.endswith(".css") else "text/javascript"
-        return Response(static_asset(asset).read_bytes(), mimetype=mime)
+        return Response(content, mimetype=mime, headers={"Cache-Control": "no-cache"})
 
     @app.get("/")
     def index():

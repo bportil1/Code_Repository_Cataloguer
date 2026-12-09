@@ -69,6 +69,12 @@
         </div>
 
         <div class="repository-map-controls">
+          <label><span>Graph renderer</span>
+            <select id="repository-map-renderer">
+              <option value="classic" selected>Classic</option>
+              <option value="shared">Shared workbench (preview)</option>
+            </select>
+          </label>
           <div id="repository-map-lenses" class="repository-map-lenses" role="group" aria-label="Repository map lens">
             <button type="button" class="repository-map-lens active" data-map-lens="structure">Structure</button>
             <button type="button" class="repository-map-lens" data-map-lens="calls">Calls</button>
@@ -101,44 +107,50 @@
         </div>
 
         <div class="repository-map-navigation" aria-label="Repository map navigation">
-          <div class="repository-map-navigation-group">
+          <div class="repository-map-navigation-group" data-map-classic-only>
             <button id="repository-map-zoom-out" class="secondary-button" type="button" title="Zoom out">−</button>
             <span id="repository-map-zoom-label" class="repository-map-zoom-label">100%</span>
             <button id="repository-map-zoom-in" class="secondary-button" type="button" title="Zoom in">+</button>
           </div>
-          <div class="repository-map-navigation-group">
+          <div class="repository-map-navigation-group" data-map-classic-only>
             <button id="repository-map-center" class="secondary-button" type="button">Center selection</button>
             <button id="repository-map-fit" class="secondary-button" type="button">Fit map</button>
             <button id="repository-map-reset-layout" class="secondary-button" type="button">Reset layout</button>
           </div>
           <div class="repository-map-navigation-group" aria-label="Map presentation">
-            <button id="repository-map-highlight" class="secondary-button" type="button" aria-pressed="false" title="Keep direct neighbors of the selected symbol highlighted">Highlight neighbors</button>
-            <button id="repository-map-fullscreen" class="secondary-button" type="button" aria-pressed="false">Fullscreen map</button>
-            <button id="repository-map-new-window" class="secondary-button" type="button">New map window</button>
+            <button data-map-classic-only id="repository-map-highlight" class="secondary-button" type="button" aria-pressed="false" title="Keep direct neighbors of the selected symbol highlighted">Highlight neighbors</button>
+            <button data-map-classic-only id="repository-map-fullscreen" class="secondary-button" type="button" aria-pressed="false">Fullscreen map</button>
+            <button id="repository-map-new-window" class="secondary-button" type="button">Independent map window</button>
           </div>
           <div class="repository-map-navigation-group repository-map-export-group">
-            <label for="repository-map-export-format" class="visually-compact-label">Export</label>
+            <label for="repository-map-export-format" class="visually-compact-label">Owner export</label>
             <select id="repository-map-export-format" aria-label="Repository map export format">
               <option value="json">JSON</option>
               <option value="graphml">GraphML</option>
               <option value="dot">Graphviz DOT</option>
-              <option value="svg">Visible map · SVG</option>
-              <option value="png">Visible map · PNG</option>
-              <option value="csv">Visible edges · CSV</option>
+              <option value="svg" data-map-classic-export>Visible map · SVG</option>
+              <option value="png" data-map-classic-export>Visible map · PNG</option>
+              <option value="csv">Supplied edges · CSV</option>
             </select>
             <button id="repository-map-export" class="secondary-button" type="button">Download</button>
           </div>
-          <span class="muted repository-map-navigation-hint">Click a node to inspect · drag nodes to arrange · drag background to pan · Ctrl+scroll to zoom</span>
+          <span class="muted repository-map-navigation-hint" data-map-classic-only>Click a node to inspect · drag nodes to arrange · drag background to pan · Ctrl+scroll to zoom</span>
         </div>
 
         <div id="repository-map-canvas-wrap" class="repository-map-canvas-wrap">
           <svg id="repository-map-svg" class="repository-map-svg" role="img" aria-label="Interactive repository symbol map"></svg>
           <div id="repository-map-empty" class="repository-map-empty" hidden></div>
         </div>
+        <div id="repository-map-shared" hidden></div>
+        <p id="repository-map-shared-note" class="muted compact-copy" hidden>Shared preview: coverage and graphical exports describe the supplied lens, not the entire repository. Select a node to refocus; select an edge to inspect its recorded relationship below. Use Classic for manual node dragging and direct-neighbor highlighting.</p>
         <div id="repository-map-status" class="repository-map-status muted" aria-live="polite"></div>
         <details id="repository-map-inspector" class="repository-map-inline-inspector">
           <summary>Selected symbol details</summary>
           <pre id="repository-map-inspector-text">Select a node in the repository map.</pre>
+        </details>
+        <details id="repository-map-edge-inspector" class="repository-map-inline-inspector" hidden>
+          <summary>Recorded relationship details</summary>
+          <pre id="repository-map-edge-inspector-text"></pre>
         </details>
         <div class="repository-map-legend" aria-label="Graph relationship and node key">
           <span><i class="map-node-legend module"></i> module</span>

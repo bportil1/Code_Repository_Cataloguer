@@ -1277,3 +1277,12 @@ body.repository-map-window .repository-map-panel { box-shadow: 0 5px 24px rgba(2
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* UI-12F-06: the owner report keeps its controls and evidence outside the workbench. */
+.repository-map-panel [data-map-classic-only][hidden],
+#repository-map-canvas-wrap[hidden], #repository-map-shared[hidden],
+#repository-map-shared-note[hidden], #repository-map-edge-inspector[hidden] { display: none !important; }
+#repository-map-shared { min-width: 0; margin-top: .65rem; }
+#repository-map-shared .pah-ig-workbench:not(:fullscreen) .pah-ig-stage { min-height: 28rem; }
+#repository-map-shared .pah-ig-workbench:not(:fullscreen) .pah-interactive-graph { height: max(36rem, 68vh); }
+#repository-map-edge-inspector-text { white-space: pre-wrap; overflow-wrap: anywhere; }
