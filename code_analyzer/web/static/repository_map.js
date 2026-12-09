@@ -150,7 +150,10 @@
   function uniqueEdges(edges) {
     const seen = new Set();
     return edges.filter(edge => {
-      const key = `${edge.source_id}|${edge.target_id}|${edge.relationship_type}`;
+      // Distinct recorded call relationships can share endpoints. Preserve
+      // every owner record (including evidence) for inspection and exports.
+      if (edge.relationship_type === "calls") return true;
+      const key = JSON.stringify([edge.source_id, edge.target_id, edge.relationship_type]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -213,21 +216,18 @@
 
   function callScopeGraph(focusId) {
     if (!isFunction(focusId)) {
-      const fullScope = mapDepth() === Infinity;
-      const functions = functionsInScope(focusId, fullScope ? Infinity : 28);
+      // Depth is a hop setting for a focused function, not a size budget
+      // for a repository/module/class scope.
+      const functions = functionsInScope(focusId, Infinity);
       const ids = new Set(functions.map(value => value.id));
       const edges = relationships.filter(edge =>
         edge.relationship_type === "calls" && ids.has(edge.source_id) && ids.has(edge.target_id)
       );
       return graph([...ids], edges, focusId, null,
         functions.length
-          ? (fullScope
-            ? "Complete call network for all functions and methods in the selected scope."
-            : "Calls among functions in the selected scope. Select a function for a focused neighborhood.")
+          ? "Complete call network for all functions and methods in the selected scope."
           : "No functions are available in this scope.",
-        fullScope
-          ? { graphType: "scope_call_network", traversal: { requestedDepth: "all", maximumDepth: null, fullScope: true } }
-          : {}
+        { graphType: "scope_call_network", traversal: { requestedDepth: "all", maximumDepth: null, fullScope: true } }
       );
     }
     return callNeighborhoodGraph(focusId, false);
@@ -242,8 +242,8 @@
     const layers = new Map([[focusId, 0]]);
     const distances = new Map([[focusId, 0]]);
 
-    while (queue.length) {
-      const current = queue.shift();
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const current = queue[cursor];
       if (current.distance >= depth) continue;
       const candidates = [];
       // In Call Path mode keep callers above the focus and callees below it.
@@ -276,7 +276,8 @@
     const edges = relationships.filter(edge =>
       edge.relationship_type === "calls" && visited.has(edge.source_id) && visited.has(edge.target_id)
     );
-    const maximumDepth = Math.max(0, ...distances.values());
+    let maximumDepth = 0;
+    for (const distance of distances.values()) maximumDepth = Math.max(maximumDepth, distance);
     const fullReachable = depth === Infinity;
     return graph([...visited], edges, focusId, layered ? layers : null,
       layered ? "Static call neighborhood. Arrows show statically resolved call direction." : "Incoming and outgoing statically resolved function calls.",
@@ -475,7 +476,8 @@
     const verticalSpacing = 185;
     const paddingX = 240;
     const paddingY = 150;
-    const maxRow = Math.max(1, ...keys.map(key => groups.get(key).length));
+    let maxRow = 1;
+    for (const group of groups.values()) maxRow = Math.max(maxRow, group.length);
     const width = Math.max(1200, paddingX * 2 + Math.max(0, maxRow - 1) * horizontalSpacing + 220);
     const height = Math.max(820, paddingY * 2 + Math.max(0, keys.length - 1) * verticalSpacing + 90);
 

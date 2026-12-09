@@ -1,4 +1,4 @@
-"""P5-17 display-projection contract, independent of PAH and browser runtime."""
+"""UI-12F-05 migrated P5-17 display-projection contract, independent of PAH and browser runtime."""
 import copy
 
 import pytest
@@ -27,8 +27,11 @@ def test_projection_preserves_edges_and_producer_positions_without_mutating_evid
     before = copy.deepcopy(network)
     positions = {"a": (0, 1), "b": (2, 3)}
     result = shared_call_network_graph(network, positions)
-    assert result["schema"] == "pah-shared.graph@1"
-    assert result["nodes"][1] == {"id": "b", "label": "C.beta", "x": 2.0, "y": 3.0}
+    assert result["schema"] == "pah-shared.graph-view@1"
+    assert result["display"]["layout"] == "recorded"
+    assert result["display"]["coverage"] == {"scope": "exhaustive", "total_nodes": 2, "total_edges": 2}
+    assert "recorded traversal incomplete" in result["title"]
+    assert result["nodes"][1] == {"id": "b", "label": "C.beta", "kind": "method", "group": "method", "position": {"x": 2.0, "y": 3.0}}
     assert [(e["source"], e["target"], e["directed"]) for e in result["edges"]] == [("a", "b", True)] * 2
     assert result["edges"][0]["id"] != result["edges"][1]["id"]
     assert "evidence" not in result["edges"][0]
@@ -59,12 +62,13 @@ def test_incompatible_graph_and_dangling_or_unresolved_edges_rejected():
         shared_call_network_graph(network, positions)
 
 
-def test_resource_limit_and_duplicate_ids():
+def test_duplicate_ids_rejected_but_large_input_accepted():
     network = fixture_network()
     network["nodes"].append(dict(network["nodes"][0]))
     with pytest.raises(ValueError, match="duplicate"):
         shared_call_network_graph(network, {"a": (0, 0), "b": (1, 0)})
     network = fixture_network()
     network["edges"] *= 5001
-    with pytest.raises(ValueError, match="resource limits"):
-        shared_call_network_graph(network, {"a": (0, 0), "b": (1, 0)})
+    view = shared_call_network_graph(network, {"a": (0, 0), "b": (1, 0)})
+    assert len(view["edges"]) == 10002
+    assert len({e["id"] for e in view["edges"]}) == 10002

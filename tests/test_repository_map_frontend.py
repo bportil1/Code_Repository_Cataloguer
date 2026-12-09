@@ -42,7 +42,8 @@ def test_repository_map_supports_full_reachable_depth_and_graph_exports():
 
     assert 'raw === "all" ? Infinity' in javascript
     assert "full reachable closure" in javascript
-    assert "fullScope ? Infinity : 28" in javascript
+    assert "functionsInScope(focusId, Infinity)" in javascript
+    assert "fullScope ? Infinity : 28" not in javascript
     assert "Complete call network for all functions and methods in the selected scope." in javascript
     assert "function canonicalNetworkPayload(" in javascript
     assert "function graphMl(" in javascript

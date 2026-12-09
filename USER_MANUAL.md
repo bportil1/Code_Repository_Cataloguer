@@ -78,6 +78,8 @@ Use **Symbol Map** for local neighborhood exploration or **Call Path** to follow
 
 Choose a map depth (1, 2, 3, 5, 10 hops, or **All reachable**) and decide whether incoming and/or outgoing edges are included. **All reachable** is a graph traversal of *statically resolved* relationships; it is not a runtime call trace, and it does not discover dynamically constructed edges that the analyzer never resolved.
 
+When the Calls lens is focused on a repository, module or class rather than a function, it includes all recorded functions and methods in that selected scope. Hop depth applies to focused function traversal; it does not cap the number of functions in a scope. Distinct recorded call relationships remain separate in the JSON export, even when their endpoints match.
+
 You can drag nodes, pan the background, use Ctrl+scroll zoom, center the selection, fit the map, reset the layout, highlight neighbors, open a fullscreen map or request a new map window. These controls change the presentation, not the underlying source repository.
 
 ### 3.3 Export a map
@@ -209,6 +211,7 @@ Common API operations:
 | `lookup_source_files()` / `lookup_symbols()` | Search the rebuildable local source index |
 | `lookup_dependencies()` | Query indexed call and import relationships |
 | `call_network(focus_id, depth=...)` | Return bounded or all-reachable static call network |
+| `call_network_view(focus_id, depth=...)` | Return the original network and its PAH_Shared graph-view@1 presentation, with revision-bound edge indices |
 | `compare(left_id, right_id, ...)` | Compare two supported function identities |
 | `similarity_matrix()` | Compute a complete similarity matrix |
 | `similarity_matrix_window(...)` | Compute an explicitly partial rectangular view |

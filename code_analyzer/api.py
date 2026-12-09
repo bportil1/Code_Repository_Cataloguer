@@ -154,6 +154,22 @@ class CodeAnalyzer:
             include_outgoing=include_outgoing,
         )
 
+    def call_network_view(
+        self,
+        focus_id: str,
+        *,
+        depth: int | None = None,
+        include_incoming: bool = True,
+        include_outgoing: bool = True,
+    ) -> dict:
+        """Pair one static call-network snapshot with its shared presentation."""
+        from .shared_call_graph_pilot import call_network_presentation
+
+        return call_network_presentation(self.call_network(
+            focus_id, depth=depth, include_incoming=include_incoming,
+            include_outgoing=include_outgoing,
+        ))
+
     @staticmethod
     def similarity_config(
         *,

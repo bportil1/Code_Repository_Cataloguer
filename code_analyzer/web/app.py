@@ -158,6 +158,34 @@ def create_app(
         except (KeyError, TypeError, ValueError) as exc:
             return jsonify({"error": str(exc)}), 400
 
+    @app.post("/api/repository/network/view")
+    def repository_network_view():
+        """Opt-in presentation; the original network endpoint stays unchanged."""
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "Expected a JSON object"}), 400
+        try:
+            raw_depth = payload.get("depth", "all")
+            if raw_depth is None or raw_depth == "all":
+                depth = None
+            elif type(raw_depth) is int and raw_depth >= 0:
+                depth = raw_depth
+            else:
+                raise ValueError("Depth must be a non-negative integer or 'all'")
+            focus_id = payload.get("focus_id")
+            if not isinstance(focus_id, str) or not focus_id:
+                raise ValueError("Focus ID must be a nonempty string")
+            incoming = payload.get("include_incoming", True)
+            outgoing = payload.get("include_outgoing", True)
+            if not isinstance(incoming, bool) or not isinstance(outgoing, bool):
+                raise ValueError("Traversal direction flags must be booleans")
+            return jsonify(analyzer.call_network_view(
+                focus_id, depth=depth,
+                include_incoming=incoming, include_outgoing=outgoing,
+            ))
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
     @app.post("/api/similarity/compare")
     def compare_similarity():
         payload = request.get_json(silent=True) or {}
