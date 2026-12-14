@@ -60,6 +60,7 @@ def handlers(tmp_path, monkeypatch):
     (b'\xef\xbb\xbfTEST A$\r\nEND$\r', 'utf-8-sig', 'TEST A$\r\nEND$\r'),
     ('TEST 😀$\r\nMEASURE VOLTAGE$'.encode(), 'utf-8', 'TEST 😀$\r\nMEASURE VOLTAGE$'),
     (b'TEST caf\xe9$\rEND$', 'cp1252', 'TEST café$\rEND$'),
+    ('TEST A$\r\nEND$'.encode('utf-16'), 'utf-16', 'TEST A$\r\nEND$'),
     (b'', 'utf-8', ''),
 ])
 def test_analysis_returns_exact_decoded_source_and_matching_spans(tmp_path, handlers, raw, encoding, decoded):
@@ -93,3 +94,17 @@ def test_source_route_rejects_invalid_scope_and_mismatched_parse(tmp_path, handl
         return result
     monkeypatch.setattr(navigation, 'build_navigation_snapshot', wrong)
     assert handlers('analyze', {'path':'sample.as'})[1] == 409
+
+
+def test_explicit_dialect_route_controls_full_graph_and_rejects_invalid_config(tmp_path, handlers):
+    (tmp_path / 'sample.as').write_text('TEST A;MEASURE VOLTAGE;END;')
+    result = handlers('analyze', {'path':'sample.as','dialect':{'profile':'semicolon'}})
+    assert result['snapshot']['provider_artifact']['summary']['terminated_count'] == 3
+    assert len(result['graph_view']['nodes']) == 4
+    assert len(result['graph_view']['edges']) == 3
+    assert result['source_view']['text'] == 'TEST A;MEASURE VOLTAGE;END;'
+    for invalid in [None, [], {'profile':'bad'}, {'strict': 'true'}, {'line_comments':['$']}]:
+        error, status = handlers('analyze', {'path':'sample.as','dialect':invalid})
+        assert status == 400 and 'error' in error
+    default = handlers('analyze', {'path':'sample.as'})
+    assert default['snapshot']['provider_artifact']['summary']['terminated_count'] == 0

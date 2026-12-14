@@ -31,16 +31,27 @@ class ParseConfig:
     strict: bool = False
 
     def __post_init__(self) -> None:
-        if not self.terminators or len(set(self.terminators)) != len(self.terminators):
+        if not isinstance(self.strict, bool):
+            raise ValueError("strict must be a boolean")
+        if not self.terminators or any(not isinstance(t, str) or not t for t in self.terminators):
+            raise ValueError("terminators must be nonempty strings")
+        if len(set(self.terminators)) != len(self.terminators):
             raise ValueError("terminators must be a nonempty tuple of distinct tokens")
         for terminator in self.terminators:
-            if not isinstance(terminator, str) or not terminator:
-                raise ValueError("terminators must be nonempty strings")
+            if terminator in _OPEN or terminator in _CLOSE:
+                raise ValueError("group delimiters cannot also be statement terminators")
             result = lex_source(terminator)
             found = result.tokens[:-1]
             if (len(found) != 1 or found[0].lexeme != terminator
                     or found[0].kind not in (TokenKind.OPERATOR, TokenKind.PUNCTUATION)):
                 raise ValueError(f"terminator must be one lexer punctuation/operator token: {terminator!r}")
+
+    def validate_lexer(self, lexer: LexerConfig) -> None:
+        """Reject a terminator that the selected lexer consumes as a comment."""
+        starts = (*lexer.line_comments, *(start for start, _ in lexer.block_comments))
+        for terminator in self.terminators:
+            if any(terminator.startswith(start) for start in starts):
+                raise ValueError(f"comment marker masks statement terminator {terminator!r}")
 
 
 def _head_candidates(body: tuple[Token, ...]) -> tuple[str | None, str | None]:
@@ -107,12 +118,13 @@ def parse_tokens(tokens: LexResult, *, config: ParseConfig | None = None) -> Par
         raise ValueError("parser needs one final EOF token")
     cursor = 0
     for token in tokens.tokens[:-1]:
-        if token.kind == TokenKind.EOF or token.span.start.offset != cursor:
+        if (token.kind == TokenKind.EOF or token.span.start.offset != cursor
+                or not token.lexeme or token.span.end.offset - cursor != len(token.lexeme)):
             raise ValueError("parser requires a complete contiguous token stream (include_trivia=True)")
         cursor = token.span.end.offset
     eof = tokens.tokens[-1]
     if (cursor != tokens.source_length or eof.span.start.offset != cursor
-            or eof.span.end.offset != cursor):
+            or eof.span.end.offset != cursor or eof.lexeme):
         raise ValueError("token offsets do not span the complete decoded source")
 
     statements: list[StatementNode] = []
@@ -120,6 +132,8 @@ def parse_tokens(tokens: LexResult, *, config: ParseConfig | None = None) -> Par
     pending: list[Token] = []
     # All source text comes from the full token stream, including comments.
     terminators = frozenset(options.terminators)
+    alternatives: dict[str, Token] = {}
+    terminated_count = 0
 
     def add_statement(items: list[Token], terminator: Token | None) -> None:
         body = tuple(items[:-1] if terminator else items)
@@ -135,10 +149,14 @@ def parse_tokens(tokens: LexResult, *, config: ParseConfig | None = None) -> Par
 
     for token in tokens.tokens[:-1]:
         pending.append(token)
+        if (token.kind in (TokenKind.PUNCTUATION, TokenKind.OPERATOR)
+                and token.lexeme in ("$", ";") and token.lexeme not in terminators):
+            alternatives.setdefault(token.lexeme, token)
         if token.kind in (TokenKind.PUNCTUATION, TokenKind.OPERATOR) and token.lexeme in terminators:
             # A terminator wins even after a malformed group: this recovers
             # the next statement. A '$' in a quoted/comment token never splits.
             add_statement(pending, token)
+            terminated_count += 1
             pending = []
 
     if pending:
@@ -154,6 +172,15 @@ def parse_tokens(tokens: LexResult, *, config: ParseConfig | None = None) -> Par
             trailing_text = "".join(t.lexeme for t in pending)
     else:
         trailing_text = ""
+
+    if statements and not terminated_count and alternatives:
+        first = min(alternatives.values(), key=lambda t: t.span.start.offset)
+        diagnostics.append(ParseDiagnostic(
+            "PARSE_POSSIBLE_TERMINATOR_MISMATCH", "warning",
+            "No configured statement terminator was recognized; other delimiter tokens "
+            "were observed. Review the explicit dialect settings; no dialect was inferred.",
+            first.span,
+        ))
 
     result = ParseResult(
         source_name=tokens.source_name, source_length=tokens.source_length,
@@ -171,13 +198,17 @@ def parse_source(
     source: str, *, source_name: str = "<memory>",
     config: ParseConfig | None = None, lexer_config: LexerConfig | None = None,
 ) -> ParseResult:
+    options, lexer = config or ParseConfig(), lexer_config or LexerConfig()
+    options.validate_lexer(lexer)
     return parse_tokens(lex_source(source, source_name=source_name,
-                                   config=lexer_config, include_trivia=True), config=config)
+                                   config=lexer, include_trivia=True), config=options)
 
 
 def parse_file(
     path: Path, *, config: ParseConfig | None = None,
     lexer_config: LexerConfig | None = None, max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> ParseResult:
-    return parse_tokens(lex_file(path, config=lexer_config,
-                                  include_trivia=True, max_bytes=max_bytes), config=config)
+    options, lexer = config or ParseConfig(), lexer_config or LexerConfig()
+    options.validate_lexer(lexer)
+    return parse_tokens(lex_file(path, config=lexer,
+                                  include_trivia=True, max_bytes=max_bytes), config=options)

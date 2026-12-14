@@ -5,10 +5,13 @@ from pathlib import Path
 
 from .contracts import (CONTRACT_VERSION, LanguageAnalysis, ProviderCapabilities,
                         ProviderDescriptor, StructuralItem)
-from ._atlas_engine.analysis import analyze_file
+from ._atlas_engine.analysis import AnalysisConfig, analyze_file
 
 
 class AtlasLanguageProvider:
+    def __init__(self, config: AnalysisConfig | None = None) -> None:
+        self._config = config
+
     @property
     def descriptor(self) -> ProviderDescriptor:
         return ProviderDescriptor(
@@ -24,7 +27,7 @@ class AtlasLanguageProvider:
     def analyze(self, path: Path, root: Path) -> LanguageAnalysis:
         # UCA-07 registry supplies ordinary path containment/symlink checks.
         relative = path.relative_to(root).as_posix()
-        result = analyze_file(path)
+        result = analyze_file(path, config=self._config)
         artifact = result.to_dict()
         items = []
         for node in result.nodes:

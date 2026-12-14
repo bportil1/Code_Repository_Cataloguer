@@ -42,7 +42,7 @@ async function harness(){
   const frames=new Map();let frameId=0;
   const window={listeners:{},location:{origin:'http://127.0.0.1'},addEventListener(k,f){this.listeners[k]=f;},removeEventListener(k,f){if(this.listeners[k]===f)delete this.listeners[k];},requestAnimationFrame(f){frames.set(++frameId,f);return frameId;},cancelAnimationFrame(id){frames.delete(id);},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
   const api={mountInteractiveGraphWorkbench(host,view,options){const m={host,view,options,selections:[],viewer:{select(kind,id,opts){m.selections.push({kind,id,opts});},overview(){m.selections.push({kind:"overview"});}},destroyed:false,destroy(){this.destroyed=true;}};mounts.push(m);host.appendChild(new Element());return m;}};
-  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url==='/api/atlas/verify-source'){verifications.push({...body,...d});return d.promise;}requests.push({path:body.path,...d});return d.promise;};
+  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url==='/api/atlas/verify-source'){verifications.push({...body,...d});return d.promise;}requests.push({...body,...d});return d.promise;};
   const doc={defaultView:window,fullscreenEnabled:false,getElementById:element,createElement(n){return new Element(n,this);},createElementNS(_ns,n){return new Element(n,this);},addEventListener(){},removeEventListener(){}};
   vm.runInNewContext(source,{document:doc,window,fetch,URLSearchParams});
   await flush();
@@ -175,4 +175,20 @@ test('mismatched source snapshot is rejected before graph or table presentation'
   const h=await harness();const data=fixture('a.as');data.source_view.source_sha256='wrong';
   h.select(0);await h.run();await h.complete(0,'a.as',data);assert.equal(h.loads.length,0);
   assert.equal(h.el('source-text').hidden,true);assert.equal(h.el('node-list').children.length,0);assert.match(h.el('analysis-status').textContent,/does not match/);
+});
+
+
+test('explicit dialect selection invalidates an in-flight result and sends settings', async()=>{
+  const h=await harness(); h.select(0); await h.run();
+  assert.deepEqual(h.requests[0].dialect,{profile:'dollar'});
+  h.el('dialect-profile').value='semicolon'; h.el('dialect-profile').fire('change');
+  assert.match(h.el('analysis-status').textContent,/settings changed/i);
+  await h.complete(0,'a.as'); assert.equal(h.loads.length,0);
+  h.el('dialect-options').value='{"line_comments":["//"],"strict":true}'; h.el('dialect-options').fire('input');
+  await h.run(); assert.deepEqual(h.requests[1].dialect,{profile:'semicolon',line_comments:['//'],strict:true});
+  await h.complete(1,'a.as'); h.loads[0].resolve(h.api); await flush();
+  assert.equal(h.mounts.length,1);
+  h.el('dialect-options').value='[]'; h.el('dialect-options').fire('input');
+  assert.equal(h.mounts[0].destroyed,true); await h.run();
+  assert.equal(h.requests.length,2); assert.match(h.el('analysis-status').textContent,/JSON object/);
 });

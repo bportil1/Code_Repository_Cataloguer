@@ -62,6 +62,8 @@ def _iter_source_files(
 
 
 def _decode_source(data: bytes) -> tuple[str, str]:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="strict"), "utf-16"
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig"), "utf-8-sig"
     for encoding in ("utf-8", "cp1252", "latin-1"):

@@ -3,7 +3,7 @@ from .registry import default_registry
 from .atlas_provider import AtlasLanguageProvider
 
 
-def atlas_enabled_registry():
+def atlas_enabled_registry(atlas_config=None):
     registry = default_registry()
-    registry.register(AtlasLanguageProvider())
+    registry.register(AtlasLanguageProvider(atlas_config))
     return registry

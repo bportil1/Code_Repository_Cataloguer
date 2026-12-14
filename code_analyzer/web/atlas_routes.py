@@ -69,8 +69,12 @@ def register_atlas_routes(app, analyzer) -> None:
             # The UCA-09 adapter checks path identity, rejects symlinks,
             # fingerprints bytes before and after ATLAS parser execution,
             # and preserves explicit structural-only confidence.
+            from code_analyzer.language_providers._atlas_engine.dialect import analysis_config_from_dialect
+            if "dialect" in data and not isinstance(data["dialect"], dict):
+                raise ValueError("dialect must be an object")
+            config = analysis_config_from_dialect(data.get("dialect"))
             snapshot = build_navigation_snapshot(
-                relative, analyzer.project_root, include_provider_artifact=True
+                relative, analyzer.project_root, include_provider_artifact=True, atlas_config=config
             )
             if snapshot["language"] != "atlas":
                 raise ValueError("Selected source did not resolve to the ATLAS provider")

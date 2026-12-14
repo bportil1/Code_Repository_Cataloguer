@@ -10,7 +10,7 @@ from code_analyzer.language_providers._atlas_engine.analysis import analyze_file
 
 def _fixture(tmp_path):
     source = tmp_path / "sample.atl"
-    source.write_text("TEST ALPHA;\nMEASURE VOLTAGE;\nEND;\n", encoding="utf-8")
+    source.write_text("TEST ALPHA$\nMEASURE VOLTAGE$\nEND$\n", encoding="utf-8")
     return source
 
 
@@ -33,7 +33,9 @@ def test_capabilities_and_structural_items(tmp_path):
     assert result.language == "atlas"
     assert result.provider_artifact["schema"] == "code-analyzer.atlas.analysis@1"
     assert result.provider_artifact["summary"]["semantic_verified_count"] == 0
-    assert result.items
+    assert result.provider_artifact["summary"]["terminated_count"] == 3
+    assert result.provider_artifact["summary"]["operation_candidate_count"] == 1
+    assert len(result.items) == 4
     assert {item.confidence for item in result.items} == {"unverified"}
     assert all(item.relative_path == "sample.atl" for item in result.items)
     json.dumps(result.provider_artifact)

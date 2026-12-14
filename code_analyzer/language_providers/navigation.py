@@ -94,7 +94,7 @@ def verify_source_revision(source: str | Path, repository_root: str | Path,
 
 
 def build_navigation_snapshot(source: str | Path, repository_root: str | Path,
-                              *, include_provider_artifact: bool = False) -> dict:
+                              *, include_provider_artifact: bool = False, atlas_config=None) -> dict:
     """Analyze one explicitly selected source and return navigation data and optional complete local evidence.
 
     This opt-in function never edits source files or publishes an artifact.
@@ -106,10 +106,12 @@ def build_navigation_snapshot(source: str | Path, repository_root: str | Path,
     if relative.is_absolute() or not relative.parts or '..' in relative.parts:
         raise ValueError("Expected repository-relative source path")
     target = root / relative
-    registry = atlas_enabled_registry()
+    registry = atlas_enabled_registry(atlas_config) if atlas_config is not None else atlas_enabled_registry()
     provider = registry.provider_for(relative)
     if provider is None:
         raise ValueError("No registered provider for source extension")
+    if atlas_config is not None and provider.descriptor.language != "atlas":
+        raise ValueError("ATLAS settings apply only to ATLAS sources")
     first = _verified_source_digest(target, root)
     result = registry.analyze(target, root)
     second = _verified_source_digest(target, root)

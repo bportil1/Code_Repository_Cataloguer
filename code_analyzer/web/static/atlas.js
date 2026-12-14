@@ -12,6 +12,10 @@
   const filter = byId("atlas-filter");
   const nodeFilter = byId("atlas-node-search");
   const analyze = byId("atlas-analyze");
+  const dialectProfile = byId("atlas-dialect-profile");
+  const dialectOptions = byId("atlas-dialect-options");
+  const coveragePanel = byId("atlas-coverage-panel");
+  const coverageDetail = byId("atlas-coverage");
   const prev = byId("atlas-prev");
   const next = byId("atlas-next");
   const pageLabel = byId("atlas-page-label");
@@ -85,6 +89,8 @@
     nodeList.replaceChildren();
     nodeDetail.replaceChildren();
     overview.replaceChildren();
+    coveragePanel.hidden = true;
+    coverageDetail.textContent = "";
     diagnostics.textContent = "No analysis yet.";
   }
 
@@ -435,6 +441,31 @@
     nodeList.appendChild(table);
   }
 
+  function requestedDialect() {
+    const raw = dialectOptions.value.trim();
+    let settings = {};
+    if (raw) {
+      settings = JSON.parse(raw);
+      if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+        throw new Error("Advanced parser settings must be a JSON object");
+      }
+      if (Object.prototype.hasOwnProperty.call(settings, "profile")) {
+        throw new Error("Use the statement terminators selector to choose the profile");
+      }
+    }
+    return {...settings, profile: dialectProfile.value || "dollar"};
+  }
+
+  function dialectChanged() {
+    // Invalidate pending analysis, graph loading and source verification even
+    // if the file remains the same. Results belong to the previous settings.
+    if (!selectedPath) return;
+    ++generation;
+    clearAnalysis();
+    analyze.disabled = false;
+    runStatus.textContent = "Parser settings changed. Analyze the selected file again.";
+  }
+
   async function analyzeSelected() {
     if (!selectedPath) return;
     const requestedPath = selectedPath;
@@ -443,9 +474,10 @@
     analyze.disabled = true;
     runStatus.textContent = `Running ATLAS parser on ${requestedPath}…`;
     try {
+      const dialect = requestedDialect();
       const data = await jsonRequest("/api/atlas/analyze", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({path: requestedPath}),
+        body: JSON.stringify({path: requestedPath, dialect}),
       });
       if (current !== generation) return;
       if (data.snapshot?.language !== "atlas" || data.snapshot.relative_path !== requestedPath) {
@@ -459,6 +491,16 @@
       addLine(summary, "Provider", snapshot.provider_id);
       addLine(summary, "Items", snapshot.items.length);
       addLine(summary, "Source SHA-256", snapshot.source_sha256.slice(0, 16) + "…");
+      const artifact = snapshot.provider_artifact;
+      const coverage = artifact?.coverage;
+      const configuration = artifact?.configuration;
+      if (coverage && configuration) {
+        addLine(summary, "Terminators", coverage.configured_terminators.join(" "));
+        addLine(summary, "Terminated statements", `${coverage.terminated_statement_count} / ${coverage.statement_count}`);
+        addLine(summary, "Operation candidates", coverage.operation_candidate_count);
+        coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
+        coveragePanel.hidden = false;
+      }
       addLine(summary, "Grammar verified", "No");
       addLine(summary, "Hardware semantics verified", "No");
       overview.replaceChildren(summary);
@@ -492,6 +534,8 @@
   prev.addEventListener("click", () => loadFiles(Math.max(0, offset - pageSize)));
   next.addEventListener("click", () => loadFiles(offset + pageSize));
   analyze.addEventListener("click", analyzeSelected);
+  dialectProfile.addEventListener("change", dialectChanged);
+  dialectOptions.addEventListener("input", dialectChanged);
   nodeFilter.addEventListener("input", showNodes);
   sourceLocate.addEventListener("click", locateSource);
   sourceVerify.addEventListener("click", () => void verifySelection(selection?.span, ++selectionSerial));

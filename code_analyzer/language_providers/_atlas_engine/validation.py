@@ -1,4 +1,4 @@
-"""ATLAS-1.7: bounded, local, source-preserving legacy validation.
+"""ATLAS-1.7: local, source-preserving legacy validation.
 
 This module reports *structural inspection coverage*, not IEEE 716 grammar
 compliance. It does not infer hardware semantics or use test execution data.
@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .analysis import AnalysisConfig, analyze_source
+from .grammar_coverage import grammar_register, structural_coverage
 from .operations import _flatten, _significant
 from .reconnaissance import (
     DEFAULT_ATLAS_EXTENSIONS,
@@ -183,6 +184,9 @@ def validate_source(
             "error_count": errors,
             "warning_count": warnings,
         },
+        "configuration": analysis.config.lexical_configuration(),
+        "coverage": structural_coverage(parsed, extracted.candidates),
+        "grammar_register": grammar_register(),
         "statements": statements,
         "diagnostics": diagnostics,
     }

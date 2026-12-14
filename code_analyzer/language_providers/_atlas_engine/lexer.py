@@ -39,6 +39,8 @@ class LexerConfig:
     backslash_quote_escape: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.doubled_quote_escape, bool) or not isinstance(self.backslash_quote_escape, bool):
+            raise ValueError("quote escape settings must be booleans")
         for value in self.line_comments:
             self._check_marker(value)
         for pair in self.block_comments:
@@ -52,7 +54,7 @@ class LexerConfig:
 
     @staticmethod
     def _check_marker(value: str) -> None:
-        if not value or any(ch in "\r\n" for ch in value):
+        if not isinstance(value, str) or not value or any(ch in "\r\n" for ch in value):
             raise ValueError("comment markers must be nonempty and single-line")
         if value[0] in ("'", '"'):
             raise ValueError("comment start/end must not begin with a quote")

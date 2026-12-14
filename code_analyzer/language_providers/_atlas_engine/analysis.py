@@ -14,6 +14,7 @@ from typing import Any
 
 from .ast import StatementNode
 from .lexer import LexerConfig
+from .grammar_coverage import grammar_register, structural_coverage
 from .operations import ExtractionConfig, extract_source, extract_file, _flatten, _significant
 from .parser import ParseConfig
 from .reconnaissance import DEFAULT_MAX_BYTES
@@ -30,6 +31,14 @@ class AnalysisConfig:
     parser: ParseConfig = field(default_factory=ParseConfig)
     extraction: ExtractionConfig = field(default_factory=ExtractionConfig)
     symbols: SymbolConfig = field(default_factory=SymbolConfig)
+
+    def __post_init__(self) -> None:
+        self.parser.validate_lexer(self.lexer)
+
+    def lexical_configuration(self) -> dict[str, Any]:
+        """Effective rules shared by analysis and corpus validation artifacts."""
+        return {"parser": {"terminators": list(self.parser.terminators), "strict": self.parser.strict},
+                "lexer": _json_safe(asdict(self.lexer))}
 
 
 @dataclass(frozen=True)
@@ -66,6 +75,7 @@ class AnalysisResult:
     indexed: SymbolIndexResult
     nodes: tuple[GraphNode, ...]
     edges: tuple[GraphEdge, ...]
+    config: AnalysisConfig = field(default_factory=AnalysisConfig)
 
     @property
     def parsed(self):
@@ -119,13 +129,15 @@ class AnalysisResult:
                 "hardware_semantics_verified": False,
             },
             "configuration": {
-                "parser": {"terminators": list(parsed.terminators), "strict": parsed.strict},
+                **self.config.lexical_configuration(),
                 "operation_heads": [
                     {"head": head, "family": family}
                     for head, family in extraction.configured_heads
                 ],
                 "symbols": self.indexed.to_dict()["configuration"],
             },
+            "coverage": structural_coverage(parsed, extraction.candidates),
+            "grammar_register": grammar_register(),
             "statements": [
                 {"id": f"stmt-{i:06d}", **statement.to_dict()}
                 for i, statement in enumerate(parsed.statements, 1)
@@ -173,7 +185,7 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
-def _assemble(indexed: SymbolIndexResult) -> AnalysisResult:
+def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig) -> AnalysisResult:
     parsed = indexed.extraction.parsed
     extraction = indexed.extraction
     nodes: list[GraphNode] = []
@@ -215,7 +227,7 @@ def _assemble(indexed: SymbolIndexResult) -> AnalysisResult:
     if len(known) != len(nodes) or any(edge.source not in known or edge.target not in known
                                      for edge in edges):
         raise ValueError("analysis graph has duplicate IDs or dangling relationships")
-    return AnalysisResult(indexed, tuple(nodes), tuple(edges))
+    return AnalysisResult(indexed, tuple(nodes), tuple(edges), config)
 
 
 def analyze_source(source: str, *, source_name: str = "<memory>",
@@ -225,7 +237,7 @@ def analyze_source(source: str, *, source_name: str = "<memory>",
         source, source_name=source_name, lexer_config=options.lexer,
         parse_config=options.parser, extraction_config=options.extraction,
     )
-    return _assemble(index_symbols(extraction, config=options.symbols))
+    return _assemble(index_symbols(extraction, config=options.symbols), options)
 
 
 def analyze_file(path: Path, *, config: AnalysisConfig | None = None,
@@ -235,4 +247,4 @@ def analyze_file(path: Path, *, config: AnalysisConfig | None = None,
         path, lexer_config=options.lexer, parse_config=options.parser,
         extraction_config=options.extraction, max_bytes=max_bytes,
     )
-    return _assemble(index_symbols(extraction, config=options.symbols))
+    return _assemble(index_symbols(extraction, config=options.symbols), options)

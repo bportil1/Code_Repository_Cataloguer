@@ -190,6 +190,20 @@
             <button id="atlas-refresh" type="button">Find files</button>
             <button id="atlas-analyze" type="button" disabled>Analyze selected</button>
           </div>
+          <label for="atlas-dialect-profile">Statement terminators</label>
+          <select id="atlas-dialect-profile">
+            <option value="dollar">Dollar ($) — default</option>
+            <option value="semicolon">Semicolon (;)</option>
+            <option value="mixed">Dollar and semicolon</option>
+            <option value="custom">Custom tokens</option>
+          </select>
+          <details>
+            <summary>Advanced parser settings</summary>
+            <p class="muted">These are explicit lexical conventions, not verified dialect profiles. Supply a JSON object only if needed. Custom mode requires a terminators array.</p>
+            <label for="atlas-dialect-options">Optional settings (JSON)</label>
+            <textarea id="atlas-dialect-options" rows="5" spellcheck="false" placeholder='{"terminators":["$"],"line_comments":["//"],"block_comments":[["/*","*/"]],"strict":true}'></textarea>
+            <p class="muted">Supported keys: terminators (custom mode only), line_comments, block_comments, doubled_quote_escape, backslash_quote_escape, strict. Comment markers are off unless explicitly selected.</p>
+          </details>
           <p id="atlas-files-status" class="muted" role="status">Choose Find files to scan the current repository.</p>
           <div id="atlas-file-list" class="atlas-file-list" role="listbox" aria-label="ATLAS source files"></div>
           <div class="atlas-actions">
@@ -202,6 +216,11 @@
           <h3>Structural analysis</h3>
           <p id="atlas-analysis-status" class="muted" role="status">Select an ATLAS source file to run the ATLAS parser.</p>
           <div id="atlas-overview"></div>
+          <details id="atlas-coverage-panel" hidden>
+            <summary>Structural coverage and effective parser settings</summary>
+            <p class="muted">Observed token and statement coverage is not a grammar-conformance measurement.</p>
+            <pre id="atlas-coverage"></pre>
+          </details>
           <section class="atlas-graph-panel" aria-label="ATLAS candidate graph">
             <h3>Code graph</h3>
             <p class="muted">Source-order and candidate relationships only. This is not a control flow graph. All graph records from the selected file are supplied; the structural table remains available below.</p>
