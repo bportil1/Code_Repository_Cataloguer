@@ -93,6 +93,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
             or not isinstance(request.get('selection_id'), str)):
         raise ValueError('Expected a reviewed scope and selection ID')
     base = Path(root).resolve(strict=True)
+    extra_excludes = tuple(sorted(set(extra_excludes or ())))
     options = dict(extra_excludes=extra_excludes, use_gitignore=use_gitignore)
     manifest = resolve_source_scope(base, request.get('scope'), **options)
     if manifest['selection_id'] != request['selection_id']:
@@ -129,7 +130,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
         membership_current = resolve_source_scope(base, manifest['scope'], **options)['selection_id'] == manifest['selection_id']
     except (ValueError, OSError):
         membership_current = False
-    revision = _digest([repository_id, manifest['selection_id'], request.get('dialect'),
+    revision = _digest([repository_id, manifest['selection_id'], [list(extra_excludes), use_gitignore], request.get('dialect'),
                         membership_current, [(r['source_id'], r['status'], r.get('source_sha256'),
                         r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]])
     graphs = {lens: aggregate_graph(files, lens, revision) for lens in LENSES
@@ -137,6 +138,18 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
     counts = {status: sum(row['status'] == status for row in files) for status in ('analyzed', 'failed', 'stale')}
     return {'schema': SCHEMA, 'repository_id': repository_id, 'manifest': manifest,
             'analysis_revision': revision, 'membership_current': membership_current,
+            'scan_options': [list(extra_excludes), use_gitignore], 'dialect': request.get('dialect'),
             'files': files, 'counts': counts, 'graphs': graphs,
             'complete': membership_current and counts['analyzed'] == manifest['file_count'],
             'cross_file_resolution': False, 'atomic_snapshot': False}
+
+
+def analyze_and_index_group(index, request):
+    """Analyze locally; a persistence failure never discards the parsed result."""
+    result = analyze_source_group(index.root, request, extra_excludes=index.extra_excludes,
+                                  use_gitignore=index.use_gitignore)
+    try:
+        result['source_index'] = index.record_group(result)
+    except (ValueError, OSError, RecursionError, OverflowError) as exc:
+        result['source_index'] = {'state': 'failed', 'error': str(exc)}
+    return result

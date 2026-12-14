@@ -1,7 +1,7 @@
 """Rebuildable, project-local SQLite lookup for Code Analyzer source evidence.
 
-The existing AST catalog is authoritative. This module stores only index metadata:
-file hashes, symbol identities/locations, and dependency edges. It never edits code.
+The existing AST catalog and provider artifacts are authoritative. This module
+stores revision-scoped lookup metadata and evidence. It never edits code.
 """
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from pathlib import Path
 import sqlite3
 import tempfile
 from typing import Iterable
+
+from contextlib import contextmanager, closing
 
 from .catalog.models import ProjectCatalog
 from .catalog.scanner import discover_entries
@@ -76,12 +78,15 @@ class SourceIndex:
             raise ValueError(f'Not a repository directory: {root}')
         self.root = root
         self.path = root / INDEX_RELATIVE_PATH
-        self.extra_excludes = set(extra_excludes)
+        self.extra_excludes = set(extra_excludes or ())
         self.use_gitignore = use_gitignore
 
     def _connect(self) -> sqlite3.Connection:
         if self.path.is_symlink() or self.path.parent.is_symlink():
             raise SourceIndexError('Source index cannot be accessed through a symlink')
+        for suffix in ('-journal', '-wal', '-shm'):
+            if Path(str(self.path) + suffix).is_symlink():
+                raise SourceIndexError('Refusing index sidecar through a symlink')
         if not self.path.is_file():
             raise SourceIndexError('Source index has not been built')
         try:
@@ -90,6 +95,67 @@ class SourceIndex:
             return conn
         except sqlite3.DatabaseError as exc:
             raise SourceIndexError('Source index cannot be opened') from exc
+
+    @contextmanager
+    def _read(self):
+        """Read one consistent index transaction and close it deterministically."""
+        try:
+            with closing(self._connect()) as conn, conn:
+                conn.execute('BEGIN')
+                yield conn
+        except sqlite3.DatabaseError as exc:
+            raise SourceIndexError(f'Source index read failed: {exc}') from exc
+
+    @contextmanager
+    def _write(self):
+        """One database, independent table families, atomic SQLite transactions.
+
+        Normal catalog rebuilds must not replace the database inode: provider
+        revisions and concurrent group writers would otherwise be lost.
+        Only the legacy rebuild may recover a physically corrupt cache.
+        """
+        if self.path.is_symlink() or self.path.parent.is_symlink():
+            raise SourceIndexError('Refusing index location through a symlink')
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for suffix in ('-journal', '-wal', '-shm'):
+            if Path(str(self.path) + suffix).is_symlink():
+                raise SourceIndexError('Refusing index sidecar through a symlink')
+        # Create new indexes with the same owner-only permissions as the old
+        # mkstemp-based builder. Existing permissions are left unchanged.
+        try:
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(fd)
+        if self.path.is_symlink() or self.path.parent.is_symlink():
+            raise SourceIndexError('Refusing index location through a symlink')
+        try:
+            with closing(sqlite3.connect(self.path)) as conn:
+                conn.execute('PRAGMA foreign_keys=ON')
+                conn.execute('BEGIN IMMEDIATE')
+                conn.execute('SELECT name FROM sqlite_master').fetchall()
+                with conn:
+                    yield conn
+        except sqlite3.DatabaseError as exc:
+            # Recovery is performed by rebuild(), not by a group writer.
+            raise SourceIndexError(f'Source index write failed: {exc}') from exc
+
+    def record_group(self, group: dict) -> dict:
+        from .provider_index import record_group
+        return record_group(self, group)
+
+    def group_status(self, revision: str) -> dict:
+        from .provider_index import group_status
+        return group_status(self, revision)
+
+    def lookup_group(self, revision: str, *, collection: str = 'nodes', **filters) -> dict:
+        from .provider_index import lookup_group
+        return lookup_group(self, revision, collection=collection, **filters)
+
+    def group_revisions(self, *, limit=100, offset=0) -> dict:
+        from .provider_index import group_revisions
+        return group_revisions(self, limit=limit, offset=offset)
 
     def status(self, *, verify_contents: bool = False) -> dict:
         """Cheap stat-based freshness by default; full SHA checks when requested.
@@ -102,7 +168,9 @@ class SourceIndex:
         if not self.path.exists():
             return {'state': 'missing', 'reason': 'not_built'}
         try:
-            with self._connect() as conn:
+            with self._read() as conn:
+                if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone():
+                    return {'state': 'missing', 'reason': 'not_built'}
                 version = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
                 stored_root = conn.execute("SELECT value FROM meta WHERE key='project_root'").fetchone()
                 options = conn.execute("SELECT value FROM meta WHERE key='scan_options'").fetchone()
@@ -171,40 +239,59 @@ class SourceIndex:
             edges.append((edge.source_id, edge.target_id, edge.relationship_type,
                           edge.source_level, edge.target_level, path,
                           json.dumps(evidence, sort_keys=True, default=str)))
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix='.source_index-', suffix='.sqlite3', dir=self.path.parent)
-        os.close(fd)
-        try:
-            with sqlite3.connect(temporary) as conn:
-                conn.executescript('''
-                    PRAGMA journal_mode=DELETE;
-                    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                    CREATE TABLE files (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL,
+        def refresh(conn):
+            # Execute DDL individually; executescript would commit the transaction.
+            schema = '''
+                    CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL,
                         size_bytes INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
                         module_name TEXT NOT NULL, line_count INTEGER NOT NULL, parse_error TEXT);
-                    CREATE TABLE symbols (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
+                    CREATE TABLE IF NOT EXISTS symbols (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL,
                         qualified_name TEXT, path TEXT NOT NULL REFERENCES files(path),
                         parent_id TEXT, line_start INTEGER, line_end INTEGER, signature TEXT NOT NULL);
-                    CREATE INDEX symbols_kind_name ON symbols(kind, name);
-                    CREATE INDEX symbols_path_line ON symbols(path, line_start, line_end);
-                    CREATE TABLE dependencies (source_id TEXT NOT NULL, target_id TEXT NOT NULL,
+                    CREATE INDEX IF NOT EXISTS symbols_kind_name ON symbols(kind, name);
+                    CREATE INDEX IF NOT EXISTS symbols_path_line ON symbols(path, line_start, line_end);
+                    CREATE TABLE IF NOT EXISTS dependencies (source_id TEXT NOT NULL, target_id TEXT NOT NULL,
                         relationship TEXT NOT NULL, source_level TEXT NOT NULL, target_level TEXT NOT NULL,
                         evidence_file TEXT, evidence_json TEXT NOT NULL);
-                    CREATE INDEX dependencies_from ON dependencies(source_id, relationship);
-                    CREATE INDEX dependencies_to ON dependencies(target_id, relationship);
-                    CREATE INDEX dependencies_path ON dependencies(evidence_file);
-                ''')
-                conn.executemany('INSERT INTO meta VALUES (?, ?)', [
+                    CREATE INDEX IF NOT EXISTS dependencies_from ON dependencies(source_id, relationship);
+                    CREATE INDEX IF NOT EXISTS dependencies_to ON dependencies(target_id, relationship);
+                    CREATE INDEX IF NOT EXISTS dependencies_path ON dependencies(evidence_file);
+                '''
+            for statement in schema.split(';'):
+                if statement.strip():
+                    conn.execute(statement)
+            for table in ('dependencies', 'symbols', 'files', 'meta'):
+                conn.execute('DELETE FROM ' + table)
+            conn.executemany('INSERT INTO meta VALUES (?, ?)', [
                     ('schema_version', str(SCHEMA_VERSION)), ('project_root', str(self.root)),
                     ('scan_options', json.dumps([sorted(self.extra_excludes), self.use_gitignore])),
                 ])
-                conn.executemany('INSERT INTO files VALUES (?,?,?,?,?,?,?)', file_info)
-                conn.executemany('INSERT INTO symbols VALUES (?,?,?,?,?,?,?,?,?)', symbols)
-                conn.executemany('INSERT INTO dependencies VALUES (?,?,?,?,?,?,?)', edges)
-            os.replace(temporary, self.path)
-        finally:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
+            conn.executemany('INSERT INTO files VALUES (?,?,?,?,?,?,?)', file_info)
+            conn.executemany('INSERT INTO symbols VALUES (?,?,?,?,?,?,?,?,?)', symbols)
+            conn.executemany('INSERT INTO dependencies VALUES (?,?,?,?,?,?,?)', edges)
+        try:
+            with self._write() as conn:
+                refresh(conn)
+        except SourceIndexError as exc:
+            # Preserve the established corrupt-cache recovery behavior, but
+            # never replace a healthy database on lock/schema/permission errors.
+            cause = exc.__cause__
+            code = getattr(cause, 'sqlite_errorcode', None)
+            corrupt = (isinstance(cause, sqlite3.DatabaseError) and
+                       (code in (getattr(sqlite3, 'SQLITE_NOTADB', 26), getattr(sqlite3, 'SQLITE_CORRUPT', 11))
+                        or (code is None and str(cause) in ('file is not a database', 'database disk image is malformed'))))
+            if not corrupt:
+                raise
+            fd, temporary = tempfile.mkstemp(prefix='.source_index-', suffix='.sqlite3', dir=self.path.parent)
+            os.close(fd)
+            try:
+                with closing(sqlite3.connect(temporary)) as conn, conn:
+                    refresh(conn)
+                os.replace(temporary, self.path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
         return {'state': 'current', 'files': len(file_info), 'symbols': len(symbols), 'dependencies': len(edges), 'path': str(self.path)}
 
     def _require_current(self) -> None:
@@ -218,7 +305,7 @@ class SourceIndex:
         self._require_current()
         clause = " WHERE path LIKE ? ESCAPE '\\'" if path else ""
         args = [_like(path)] if path else []
-        with self._connect() as conn:
+        with self._read() as conn:
             count = conn.execute('SELECT COUNT(*) FROM files' + clause, args).fetchone()[0]
             rows = conn.execute('SELECT * FROM files' + clause +
                                 ' ORDER BY path LIMIT ? OFFSET ?', [*args, limit, offset]).fetchall()
@@ -247,7 +334,7 @@ class SourceIndex:
             clauses.append('s.line_start <= ? AND s.line_end >= ?')
             params.extend([line, line])
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
-        with self._connect() as conn:
+        with self._read() as conn:
             count = conn.execute('SELECT COUNT(*) FROM symbols s' + where, params).fetchone()[0]
             rows = conn.execute('''SELECT s.*, f.sha256 AS source_sha256 FROM symbols s
                 JOIN files f ON f.path = s.path''' + where + '''
@@ -267,7 +354,7 @@ class SourceIndex:
                 clauses.append(col + ' = ?')
                 params.append(value)
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
-        with self._connect() as conn:
+        with self._read() as conn:
             count = conn.execute('SELECT COUNT(*) FROM dependencies' + where, params).fetchone()[0]
             rows = conn.execute('SELECT * FROM dependencies' + where +
                                 ' ORDER BY source_id, target_id, relationship, evidence_json LIMIT ? OFFSET ?',

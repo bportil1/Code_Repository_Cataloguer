@@ -415,8 +415,9 @@ test('reviewed group parses all selected files and inspects retained results wit
   assert.equal(h.requests[1].selection_id,manifest.selection_id);
   assert.equal(h.requests[1].dialect.profile,'dollar');
   const files=['a.as','b.as'].map(path=>({path,language:'atlas',provider_id:'atlas',status:'analyzed',source_sha256:path+'-digest',analysis:fixture(path)}));
-  h.requests[1].resolve(response({schema:'code-analyzer.group-analysis@1',manifest,files,counts:{analyzed:2,failed:0,stale:0},complete:true,membership_current:true,graphs:{ast_graph_view:{graph_view:{nodes:[],edges:[]}}}}));await flush();
+  h.requests[1].resolve(response({schema:'code-analyzer.group-analysis@1',manifest,files,counts:{analyzed:2,failed:0,stale:0},complete:true,membership_current:true,source_index:{state:'indexed'},graphs:{ast_graph_view:{graph_view:{nodes:[],edges:[]}}}}));await flush();
   assert.match(h.el('group-status').textContent,/2 analyzed/);
+  assert.match(h.el('group-status').textContent,/Provider evidence indexed locally/);
   assert.equal(h.el('group-files').children.length,2);
   h.el('group-files').children[0].fire('click');h.loads[0].resolve(h.api);await flush();
   rowClick(h,0);assert.equal(h.verifications[0].path,'a.as');
@@ -435,9 +436,9 @@ test('group failures are explicit and stale results cannot cross scope changes',
   const manifest=scopeResponse('repository','atlas',['a.as','b.as']);
   h.el('scope-preview').fire('click');await flush();h.requests[0].resolve(response(manifest));await flush();
   h.el('group-analyze').fire('click');await flush();
-  const failed={schema:'code-analyzer.group-analysis@1',manifest,files:[{path:'a.as',language:'atlas',provider_id:'atlas',status:'failed',error:'unavailable'},{path:'b.as',language:'atlas',provider_id:'atlas',status:'stale',error:'changed'}],counts:{analyzed:0,failed:1,stale:1},complete:false,membership_current:false,graphs:{}};
+  const failed={schema:'code-analyzer.group-analysis@1',manifest,files:[{path:'a.as',language:'atlas',provider_id:'atlas',status:'failed',error:'unavailable'},{path:'b.as',language:'atlas',provider_id:'atlas',status:'stale',error:'changed'}],counts:{analyzed:0,failed:1,stale:1},complete:false,membership_current:false,source_index:{state:'failed',error:'index unavailable'},graphs:{}};
   h.requests[1].resolve(response(failed));await flush();
-  assert.match(h.el('group-status').textContent,/1 failed · 1 stale/);assert.match(h.el('group-status').textContent,/membership changed/);
+  assert.match(h.el('group-status').textContent,/1 failed · 1 stale/);assert.match(h.el('group-status').textContent,/membership changed/);assert.match(h.el('group-status').textContent,/Source index failed: index unavailable/);
   assert.ok(h.el('group-files').children.every(b=>b.disabled));
   h.el('group-analyze').fire('click');await flush();
   h.el('language').value='python';h.el('language').fire('change');await flush();

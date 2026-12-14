@@ -124,6 +124,20 @@ class CodeAnalyzer:
             relationship=relationship, path=path, limit=limit, offset=offset,
         )
 
+    def analyze_group(self, request: dict) -> dict:
+        """Analyze the reviewed scope and persist its lookup evidence locally."""
+        from .group_analysis import analyze_and_index_group
+        return analyze_and_index_group(self._source_index(), request)
+
+    def group_index_status(self, revision: str) -> dict:
+        return self._source_index().group_status(revision)
+
+    def lookup_group_evidence(self, revision: str, **filters) -> dict:
+        return self._source_index().lookup_group(revision, **filters)
+
+    def indexed_group_revisions(self, **page) -> dict:
+        return self._source_index().group_revisions(**page)
+
     @_monitor("code_analyzer", "Repository catalog")
     def catalog(self, *, refresh: bool = False) -> ProjectCatalog:
         return self._sessions.current().service.catalog(refresh=refresh)

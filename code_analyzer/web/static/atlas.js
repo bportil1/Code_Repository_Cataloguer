@@ -201,6 +201,8 @@
         (graph ? `Combined hierarchy: ${graph.nodes.length} nodes, ${graph.edges.length} relationships. ` : "") +
         (result.complete ? "Reviewed scope processed. " : "Partial result; review unavailable or changed files. ") +
         (!result.membership_current ? "Scope membership changed during analysis; resolve again. " : "") +
+        (result.source_index?.state === "indexed" ? "Provider evidence indexed locally. " :
+          result.source_index?.state === "failed" ? `Source index failed: ${result.source_index.error}. ` : "") +
         "Select an analyzed file below to inspect its retained artifact. No cross-file semantic resolution or atomic snapshot.";
       for (const row of result.files) {
         const button = document.createElement("button");

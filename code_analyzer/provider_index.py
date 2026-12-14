@@ -1,0 +1,265 @@
+"""Additive, revision-scoped provider evidence in the existing source index.
+
+Only server-produced group artifacts are recorded. The original parser and
+Python catalog remain authoritative; this is a rebuildable local lookup cache.
+"""
+import json
+
+from .group_analysis import SCHEMA, LENSES, _digest
+from .language_providers.inventory import resolve_source_scope
+from .language_providers.navigation import verify_source_revision
+from .source_index import SourceIndexError, _like, _page
+
+INDEX_SCHEMA = 'code-analyzer.provider-index@1'
+DDL = '''
+CREATE TABLE IF NOT EXISTS provider_revisions (
+ revision TEXT PRIMARY KEY, schema TEXT NOT NULL, repository_id TEXT NOT NULL,
+ manifest_json TEXT NOT NULL, scan_options_json TEXT NOT NULL, configuration_json TEXT NOT NULL, complete INTEGER NOT NULL,
+ membership_current INTEGER NOT NULL, counts_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_files (
+ revision TEXT NOT NULL REFERENCES provider_revisions(revision) ON DELETE CASCADE,
+ source_id TEXT NOT NULL, path TEXT NOT NULL, language TEXT NOT NULL, provider_id TEXT NOT NULL,
+ source_sha256 TEXT, status TEXT NOT NULL, error TEXT, configuration_json TEXT NOT NULL,
+ diagnostics_json TEXT NOT NULL, PRIMARY KEY(revision, source_id), UNIQUE(revision, path));
+CREATE TABLE IF NOT EXISTS provider_nodes (
+ revision TEXT NOT NULL, lens TEXT NOT NULL, id TEXT NOT NULL, source_id TEXT NOT NULL,
+ local_id TEXT, kind TEXT NOT NULL, name TEXT NOT NULL, line_start INTEGER, line_end INTEGER,
+ evidence_json TEXT NOT NULL, PRIMARY KEY(revision, lens, id),
+ FOREIGN KEY(revision, source_id) REFERENCES provider_files(revision, source_id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS provider_edges (
+ revision TEXT NOT NULL, lens TEXT NOT NULL, id TEXT NOT NULL, source_id TEXT NOT NULL,
+ local_id TEXT, kind TEXT NOT NULL, source_node TEXT NOT NULL, target_node TEXT NOT NULL,
+ evidence_json TEXT NOT NULL, PRIMARY KEY(revision, lens, id),
+ FOREIGN KEY(revision, source_id) REFERENCES provider_files(revision, source_id) ON DELETE CASCADE,
+ FOREIGN KEY(revision, lens, source_node) REFERENCES provider_nodes(revision, lens, id) ON DELETE CASCADE,
+ FOREIGN KEY(revision, lens, target_node) REFERENCES provider_nodes(revision, lens, id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS provider_nodes_kind ON provider_nodes(revision, lens, kind, name);
+CREATE INDEX IF NOT EXISTS provider_nodes_source ON provider_nodes(revision, source_id, line_start, line_end);
+CREATE INDEX IF NOT EXISTS provider_edges_from ON provider_edges(revision, lens, source_node, kind);
+CREATE INDEX IF NOT EXISTS provider_edges_to ON provider_edges(revision, lens, target_node, kind);
+'''
+
+
+def _json(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, allow_nan=False)
+
+
+def _options(index):
+    return [sorted(index.extra_excludes), index.use_gitignore]
+
+
+def _revision(value):
+    if not isinstance(value, str) or len(value) != 64 or any(c not in '0123456789abcdef' for c in value):
+        raise ValueError('Expected a group analysis revision SHA-256')
+    return value
+
+
+def _has_tables(conn):
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_revisions'").fetchone() is not None
+
+
+def _get_revision(index, conn, revision):
+    if not _has_tables(conn):
+        raise SourceIndexError('Provider index has not been built')
+    row = conn.execute('SELECT * FROM provider_revisions WHERE revision=?', (revision,)).fetchone()
+    if row is None:
+        raise SourceIndexError('Group analysis revision is not indexed')
+    if row['schema'] != INDEX_SCHEMA or row['repository_id'] != _digest(str(index.root)):
+        raise SourceIndexError('Provider index schema or repository identity mismatch')
+    return row
+
+
+def _records(row):
+    artifact = row.get('analysis', {}).get('snapshot', {}).get('provider_artifact', {})
+    tree = artifact.get('structural_ast', {})
+    graph = artifact.get('graph', {})
+    syntax = {n['id']: n for n in tree.get('nodes', [])}
+    candidates = {n['id']: n for n in graph.get('nodes', [])}
+    details = {entry[key]: entry for collection, key in [('symbols', 'symbol_id'), ('references', 'reference_id')]
+               for entry in artifact.get(collection, [])}
+    edges = {e['id']: e for e in graph.get('edges', [])}
+    return syntax, candidates, details, edges, artifact.get('configuration', tree.get('configuration', {})), artifact.get('diagnostics', [])
+
+
+def record_group(index, group):
+    if group.get('schema') != SCHEMA or group.get('repository_id') != _digest(str(index.root)):
+        raise SourceIndexError('Group belongs to a different repository or schema')
+    revision = _revision(group['analysis_revision'])
+    manifest = group['manifest']
+    if group.get('scan_options') != _options(index):
+        raise SourceIndexError('Group scan options do not match the index')
+    files = group['files']
+    if [{k: row[k] for k in ('path', 'language', 'provider_id')} for row in files] != manifest['files']:
+        raise SourceIndexError('Group source inventory does not match its manifest')
+    expected_lenses = set(LENSES) if manifest['scope']['language'] == 'atlas' else set(LENSES) - {'graph_view'}
+    if set(group['graphs']) != expected_lenses:
+        raise SourceIndexError('Incomplete group graph inventory')
+    by_source = {}
+    file_rows = []
+    for row in files:
+        sid = row['source_id']
+        if sid in by_source or sid != _digest([group['repository_id'], row['provider_id'], row['path']]):
+            raise SourceIndexError('Invalid or duplicate source identity')
+        if row['status'] not in ('analyzed', 'failed', 'stale'):
+            raise SourceIndexError('Invalid file analysis status')
+        if row['status'] == 'analyzed':
+            snapshot = row['analysis']['snapshot']
+            if (snapshot['relative_path'], snapshot['language'], snapshot['provider_id'], snapshot['source_sha256']) != (
+                    row['path'], row['language'], row['provider_id'], row['source_sha256']):
+                raise SourceIndexError('Source evidence identity mismatch')
+        records = _records(row)
+        by_source[sid] = records
+        file_rows.append((revision, sid, row['path'], row['language'], row['provider_id'], row.get('source_sha256'),
+                          row['status'], row.get('error'), _json(records[4]), _json(records[5])))
+    with index._write() as conn:
+        for statement in DDL.split(';'):
+            if statement.strip():
+                conn.execute(statement)
+        old = conn.execute('SELECT schema,repository_id FROM provider_revisions WHERE revision=?', (revision,)).fetchone()
+        if old and tuple(old) != (INDEX_SCHEMA, group['repository_id']):
+            raise SourceIndexError('Existing revision has incompatible identity')
+        conn.execute('DELETE FROM provider_revisions WHERE revision=?', (revision,))
+        conn.execute('INSERT INTO provider_revisions VALUES (?,?,?,?,?,?,?,?,?)',
+                     (revision, INDEX_SCHEMA, group['repository_id'], _json(manifest), _json(_options(index)),
+                      _json({'dialect': group.get('dialect')}), int(group['complete']), int(group['membership_current']), _json(group['counts'])))
+        conn.executemany('INSERT INTO provider_files VALUES (?,?,?,?,?,?,?,?,?,?)', file_rows)
+        node_count = edge_count = 0
+        for lens, entry in group['graphs'].items():
+            if lens not in LENSES:
+                raise SourceIndexError('Unknown group graph lens')
+            view = entry['graph_view']
+            if view['source_revision'] != revision:
+                raise SourceIndexError('Graph revision differs from group revision')
+            evidence = {record['id']: record for record in entry['evidence']}
+            if len(evidence) != len(entry['evidence']) or len(evidence) != len(view['nodes']) + len(view['edges']):
+                raise SourceIndexError('Graph evidence inventory differs from graph')
+            def nodes():
+                for node in view['nodes']:
+                    e = evidence[node['id']]
+                    sid, local = e['source_id'], e['local_id']
+                    syntax, candidates, details, _, _, _ = by_source[sid]
+                    record = (candidates if lens == 'graph_view' else syntax).get(local)
+                    if e['kind'] != 'file' and record is None:
+                        raise SourceIndexError('Graph node lacks provider evidence')
+                    span = (record or {}).get('navigation_span', (record or {}).get('span')) or {}
+                    detail = details.get(local) if lens == 'graph_view' else None
+                    yield (revision, lens, node['id'], sid, local, node['kind'], (record or {}).get('name') or node['label'],
+                           span.get('start', {}).get('line'), span.get('end', {}).get('line'),
+                           _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail}))
+            conn.executemany('INSERT INTO provider_nodes VALUES (?,?,?,?,?,?,?,?,?,?)', nodes())
+            def edges():
+                for edge in view['edges']:
+                    e = evidence[edge['id']]
+                    sid, local = e['source_id'], e['local_id']
+                    raw = by_source[sid][3].get(local) if lens == 'graph_view' and e['kind'] == 'edge' else None
+                    yield (revision, lens, edge['id'], sid, local, edge['kind'], edge['source'], edge['target'],
+                           _json({'mapping': e, 'provider_record': raw, 'label': edge.get('label'),
+                                  'traceable': edge.get('traceable', False)}))
+            conn.executemany('INSERT INTO provider_edges VALUES (?,?,?,?,?,?,?,?,?)', edges())
+            node_count += len(view['nodes']); edge_count += len(view['edges'])
+    return {'schema': INDEX_SCHEMA, 'state': 'indexed', 'revision': revision,
+            'files': len(files), 'nodes': node_count, 'edges': edge_count, 'complete': group['complete']}
+
+
+def _status(index, conn, row):
+    result = {'revision': row['revision'], 'state': 'current', 'atomic_snapshot': False,
+              'counts': json.loads(row['counts_json'])}
+    if json.loads(row['scan_options_json']) != _options(index):
+        return {**result, 'state': 'stale', 'reason': 'scan_options_changed'}
+    manifest = json.loads(row['manifest_json'])
+    try:
+        current = resolve_source_scope(index.root, manifest['scope'], extra_excludes=index.extra_excludes,
+                                       use_gitignore=index.use_gitignore)
+        if current['selection_id'] != manifest['selection_id'] or not row['membership_current']:
+            return {**result, 'state': 'stale', 'reason': 'scope_membership_changed'}
+    except (OSError, ValueError):
+        return {**result, 'state': 'stale', 'reason': 'scope_unavailable'}
+    for file in conn.execute('SELECT path,source_sha256,status FROM provider_files WHERE revision=? ORDER BY path', (row['revision'],)):
+        if file['status'] == 'stale':
+            return {**result, 'state': 'stale', 'reason': 'source_changed_during_analysis', 'path': file['path']}
+        if file['status'] == 'analyzed':
+            try:
+                verify_source_revision(file['path'], index.root, file['source_sha256'])
+            except (OSError, ValueError):
+                return {**result, 'state': 'stale', 'reason': 'source_revision_changed', 'path': file['path']}
+    if not row['complete']:
+        return {**result, 'state': 'partial', 'reason': 'incomplete_analysis'}
+    return result
+
+
+def group_status(index, revision):
+    revision = _revision(revision)
+    with index._read() as conn:
+        return _status(index, conn, _get_revision(index, conn, revision))
+
+
+def _unpack(row):
+    record = dict(row)
+    for key in list(record):
+        if key.endswith('_json'):
+            record[key[:-5]] = json.loads(record.pop(key))
+    return record
+
+
+def group_revisions(index, *, limit=100, offset=0):
+    limit, offset = _page(limit, offset)
+    if not index.path.exists() and not index.path.is_symlink() and not index.path.parent.is_symlink():
+        return {'total': 0, 'items': [], 'limit': limit, 'offset': offset}
+    with index._read() as conn:
+        if not _has_tables(conn):
+            return {'total': 0, 'items': [], 'limit': limit, 'offset': offset}
+        args = (_digest(str(index.root)), INDEX_SCHEMA)
+        clause = ' FROM provider_revisions WHERE repository_id=? AND schema=?'
+        total = conn.execute('SELECT COUNT(*)' + clause, args).fetchone()[0]
+        rows = conn.execute('SELECT *' + clause + ' ORDER BY revision LIMIT ? OFFSET ?', (*args, limit, offset))
+        return {'total': total, 'limit': limit, 'offset': offset, 'items': [_unpack(row) for row in rows]}
+
+
+def lookup_group(index, revision, *, collection='nodes', lens=None, language=None, provider_id=None,
+                 path=None, kind=None, text=None, line=None, source_id=None, target_id=None,
+                 record_id=None, local_id=None, file_id=None,
+                 limit=100, offset=0, allow_historical=False):
+    revision = _revision(revision)
+    limit, offset = _page(limit, offset)
+    if collection not in ('files', 'nodes', 'edges') or type(allow_historical) is not bool:
+        raise ValueError('Invalid provider index query')
+    if lens is not None and lens not in LENSES:
+        raise ValueError('Unknown graph lens')
+    if collection == 'files' and any(v is not None for v in (lens, kind, text, line, source_id, target_id, record_id, local_id)):
+        raise ValueError('Graph filters require nodes or edges')
+    if collection != 'edges' and (source_id is not None or target_id is not None):
+        raise ValueError('Endpoint filters require edges')
+    if text is not None and collection != 'nodes':
+        raise ValueError('Name search requires nodes')
+    if line is not None and (collection != 'nodes' or not path or type(line) is not int or line < 1):
+        raise ValueError('Positive line filter requires node collection and path')
+    clauses, args = ['f.revision=?'], [revision]
+    for col, value in [('f.language', language), ('f.provider_id', provider_id), ('f.path', path),
+                       ('f.source_id', file_id), ('g.id', record_id), ('g.local_id', local_id),
+                       ('g.lens', lens), ('g.kind', kind), ('g.source_node', source_id), ('g.target_node', target_id)]:
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValueError('Provider index filters must be strings')
+            clauses.append(col + '=?'); args.append(value)
+    if text is not None:
+        if not isinstance(text, str):
+            raise ValueError('Name filter must be a string')
+        clauses.append("g.name LIKE ? ESCAPE '\\'"); args.append(_like(text))
+    if line is not None:
+        clauses.append('g.line_start<=? AND g.line_end>=?'); args.extend([line, line])
+    where = ' WHERE ' + ' AND '.join(clauses)
+    if collection == 'files':
+        base, columns, order = ' FROM provider_files f', 'f.*', 'f.path'
+    else:
+        base = f' FROM provider_{collection} g JOIN provider_files f ON f.revision=g.revision AND f.source_id=g.source_id'
+        columns = 'g.*,f.path,f.language,f.provider_id,f.source_sha256'
+        order = 'f.path,g.lens,g.id'
+    with index._read() as conn:
+        status = _status(index, conn, _get_revision(index, conn, revision))
+        if status['state'] != 'current' and not allow_historical:
+            raise SourceIndexError(f"Group index is {status['state']}: {status.get('reason')}; reanalyze or explicitly request historical evidence")
+        total = conn.execute('SELECT COUNT(*)' + base + where, args).fetchone()[0]
+        rows = conn.execute('SELECT ' + columns + base + where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?',
+                            [*args, limit, offset])
+        return {'schema': INDEX_SCHEMA, 'status': status, 'total': total, 'limit': limit,
+                'offset': offset, 'items': [_unpack(row) for row in rows]}
