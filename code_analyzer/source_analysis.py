@@ -35,11 +35,18 @@ def atlas_syntax_response(relative, root, config):
                                     "encoding": encoding, "text": text}}
 
 
-def python_syntax_response(relative, root):
+def python_syntax_response(relative, root, *, include_control_flow=True):
     snapshot, source = build_python_syntax_snapshot(relative, root)
     tree = snapshot['provider_artifact']['structural_ast']
     identity = [snapshot['provider_id'], snapshot['relative_path'], snapshot['source_sha256'], tree['configuration']]
     revision = sha256(json.dumps(identity, sort_keys=True).encode('utf-8')).hexdigest()
-    return {"ok": True, "snapshot": snapshot,
-            **syntax_analysis_views(tree, relative_path=snapshot['relative_path'], source_revision=revision),
-            "source_view": source}
+    response = {"ok": True, "snapshot": snapshot,
+                **syntax_analysis_views(tree, relative_path=snapshot['relative_path'], source_revision=revision),
+                "source_view": source}
+    if include_control_flow:
+        from .language_providers.python_control_flow import build_python_control_flow
+        from .control_flow import attach_control_flow
+        flow = build_python_control_flow(tree, source_revision=revision)
+        if flow is not None:
+            response = attach_control_flow(response, flow)
+    return response

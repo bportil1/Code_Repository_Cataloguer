@@ -41,7 +41,7 @@ def example_flow(response, *, candidate=False):
 @pytest.fixture
 def source(tmp_path):
     (tmp_path/'a.py').write_text('while flag:\n    x = 1\n')
-    return python_syntax_response('a.py', tmp_path)
+    return python_syntax_response('a.py', tmp_path, include_control_flow=False)
 
 
 def test_no_producer_infers_control_flow(source, tmp_path):
@@ -129,10 +129,11 @@ def test_optional_group_aggregation_and_index(tmp_path,monkeypatch):
     scope=resolve_source_scope(tmp_path,{'mode':'repository','language':'python'})
     request={'scope':scope['scope'],'selection_id':scope['selection_id']}
     index=SourceIndex(tmp_path)
+    monkeypatch.setattr(group,'python_syntax_response',lambda p,r: python_syntax_response(p,r,include_control_flow=False))
     plain=analyze_and_index_group(index,request)
     assert 'control_flow_view' not in plain['graphs']
     def fake_provider(path,root):
-        response=python_syntax_response(path,root)
+        response=python_syntax_response(path,root,include_control_flow=False)
         return attach_control_flow(response,example_flow(response)) if path=='a.py' else response
     monkeypatch.setattr(group,'python_syntax_response',fake_provider)
     result=analyze_and_index_group(index,request)

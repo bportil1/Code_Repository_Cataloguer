@@ -1054,6 +1054,15 @@
       addLine(summary, "Nodes without independent location", tree.summary.context_only_count);
       addLine(summary, "Python runtime", tree.configuration.python_version);
       addLine(summary, "Execution verified", "No");
+      if (flow) {
+        addLine(summary, "Control flow regions", flow.regions.length);
+        addLine(summary, "Control flow nodes", flow.nodes.length);
+        addLine(summary, "Control flow transfers", flow.edges.length);
+        coverageDetail.textContent = JSON.stringify({control_flow: {
+          configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations,
+        }}, null, 2);
+        coveragePanel.hidden = false;
+      }
     } else {
       addLine(summary, "Grammar verified", "No");
       addLine(summary, "Hardware semantics verified", "No");

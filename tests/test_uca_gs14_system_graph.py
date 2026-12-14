@@ -61,7 +61,7 @@ def test_python_file_overview_and_existing_index(tmp_path):
     assert result['source_index']['state']=='indexed'
     view=result['system_graph']['graph_view']
     assert len(view['nodes'])==2 and not view['edges']  # no new Python import inference
-    assert set(result['graphs']) == {'ast_graph_view','source_sequence_view'}
+    assert set(result['graphs']) == {'ast_graph_view','source_sequence_view','control_flow_view'}
 
 
 def test_file_overview_has_no_file_or_pair_ceiling():

@@ -465,7 +465,7 @@ with tempfile.TemporaryDirectory() as folder:
         groups.extend(v['graph_view'] for v in result['graphs'].values())
     print(json.dumps(groups))
 `],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
-  assert.equal(python.status,0,python.stderr);const views=JSON.parse(python.stdout);assert.equal(views.length,5);
+  assert.equal(python.status,0,python.stderr);const views=JSON.parse(python.stdout);assert.equal(views.length,6);
   for(const view of views){const validated=shared.validateInteractiveGraphView(view);assert.equal(validated.nodes.length,view.nodes.length);assert.equal(validated.edges.length,view.edges.length);assert.ok(validated.edges.every(e=>!e.traceable));}
 });
 
@@ -706,11 +706,11 @@ fixture=runpy.run_path('tests/test_uca_gs15_control_flow_contract.py')['example_
 with tempfile.TemporaryDirectory() as folder:
     root=Path(folder); (root/'a.py').write_text('while flag:\n    x = 1\n')
     def producer(path,root):
-        data=python_syntax_response(path,root)
+        data=python_syntax_response(path,root,include_control_flow=False)
         return attach_control_flow(data,fixture(data))
     if sys.argv[1]=='group':
         (root/'b.py').write_text('y = 2\n')
-        group_analysis.python_syntax_response=lambda p,r:producer(p,r) if p=='a.py' else python_syntax_response(p,r)
+        group_analysis.python_syntax_response=lambda p,r:producer(p,r) if p=='a.py' else python_syntax_response(p,r,include_control_flow=False)
         manifest=resolve_source_scope(root,{'mode':'repository','language':'python'})
         data=group_analysis.analyze_source_group(root,{'scope':manifest['scope'],'selection_id':manifest['selection_id']})
     else: data=producer('a.py',root)
@@ -763,4 +763,35 @@ test('mismatched control flow revision is rejected before graph presentation',as
   h.select(0);await h.run();await h.complete(0,'a.py',data);
   assert.equal(h.loads.length,0);assert.equal(h.el('source-text').hidden,true);
   assert.match(h.el('analysis-status').textContent,/Control flow artifact does not match/);
+});
+
+test('native Python producer activates control flow and locates actual branch evidence', {skip:!fs.existsSync(sharedPath)}, async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const run=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile
+from pathlib import Path
+from code_analyzer.source_analysis import python_syntax_response
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); (root/'a.py').write_text('def f(flag):\n    if flag:\n        return 1\n    return 2\n')
+    print(json.dumps(python_syntax_response('a.py',root)))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  const data=JSON.parse(run.stdout), flow=data.snapshot.provider_artifact.control_flow;
+  const h=await harness();h.el('language').value='python';h.el('language').fire('change');await flush();
+  h.select(0);await h.run();await h.complete(0,'a.py',data);
+  assert.equal(h.el('mode-control').disabled,false);
+  h.loads[0].resolve(h.api);await flush();
+  h.el('graph-mode').value='control';h.el('graph-mode').fire('change');await flush();
+  let real;h.loads[1].resolve({mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}});await flush();h.flushFrames();
+  assert.equal(real.viewer.coverage.rendered_nodes,flow.nodes.length);
+  assert.match(h.el('graph-status').textContent,/partial/);
+  assert.match(h.el('graph-status').textContent,/Implicit exceptions/);
+  const branch=flow.edges.find(e=>e.kind==='true');
+  real.viewer.select('edge',branch.id);await h.verified(0);h.flushFrames();
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.kind,'true');
+  h.el('edge-endpoints').children[1].fire('click');await h.verified(1);h.flushFrames();
+  assert.equal(h.el('source-excerpt').textContent,'return 1');
+  const record=JSON.parse(h.el('graph-evidence').textContent);
+  assert.equal(record.target.syntax_anchor.kind,'Return');
 });
