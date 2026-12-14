@@ -5,7 +5,7 @@ Python catalog remain authoritative; this is a rebuildable local lookup cache.
 """
 import json
 
-from .group_analysis import SCHEMA, LENSES, _digest
+from .group_analysis import SCHEMA, LENSES, _digest, _local_identity
 from .language_providers.inventory import resolve_source_scope
 from .language_providers.navigation import verify_source_revision
 from .source_index import SourceIndexError, _like, _page
@@ -95,6 +95,9 @@ def record_group(index, group):
     expected_lenses = set(LENSES) if manifest['scope']['language'] == 'atlas' else set(LENSES) - {'graph_view'}
     if set(group['graphs']) != expected_lenses:
         raise SourceIndexError('Incomplete group graph inventory')
+    cross = group.get('cross_file_candidates')
+    cross_outcomes = {} if cross is None else {
+        (r['reference']['source_id'], r['reference']['local_id']): r for r in cross['references']}
     by_source = {}
     file_rows = []
     for row in files:
@@ -122,7 +125,9 @@ def record_group(index, group):
         conn.execute('DELETE FROM provider_revisions WHERE revision=?', (revision,))
         conn.execute('INSERT INTO provider_revisions VALUES (?,?,?,?,?,?,?,?,?)',
                      (revision, INDEX_SCHEMA, group['repository_id'], _json(manifest), _json(_options(index)),
-                      _json({'dialect': group.get('dialect')}), int(group['complete']), int(group['membership_current']), _json(group['counts'])))
+                      _json({'dialect': group.get('dialect'), **({
+                          'cross_file_policy': cross['policy'], 'cross_file_summary': cross['summary'],
+                          'cross_file_coverage': cross['coverage']} if cross is not None else {})}), int(group['complete']), int(group['membership_current']), _json(group['counts'])))
         conn.executemany('INSERT INTO provider_files VALUES (?,?,?,?,?,?,?,?,?,?)', file_rows)
         node_count = edge_count = 0
         for lens, entry in group['graphs'].items():
@@ -147,15 +152,26 @@ def record_group(index, group):
                     scope_evidence = {} if not detail or 'scope_id' not in detail else {
                         'scope_record': scopes.get(detail['scope_id']),
                         'body_scope_record': scopes.get(detail.get('body_scope_id'))}
+                    outcome = cross_outcomes.get((sid, local)) if lens == 'graph_view' else None
                     yield (revision, lens, node['id'], sid, local, node['kind'], (record or {}).get('name') or node['label'],
                            span.get('start', {}).get('line'), span.get('end', {}).get('line'),
-                           _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail, **scope_evidence}))
+                           _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail, **scope_evidence,
+                                  **({'cross_file_resolution': outcome} if outcome is not None else {})}))
             conn.executemany('INSERT INTO provider_nodes VALUES (?,?,?,?,?,?,?,?,?,?)', nodes())
             def edges():
                 for edge in view['edges']:
                     e = evidence[edge['id']]
                     sid, local = e['source_id'], e['local_id']
                     raw = by_source[sid][3].get(local) if lens == 'graph_view' and e['kind'] == 'edge' else None
+                    if e['kind'] == 'cross_file_edge':
+                        raw = e['cross_file_record']
+                        ref, target = raw['reference'], raw['target']
+                        if (lens != 'graph_view' or edge['kind'] != 'candidate_cross_file_reference'
+                                or sid != ref['source_id'] or sid == target['source_id']
+                                or edge['source'] != _local_identity(sid, 'candidate', 'node', ref['local_id'])
+                                or edge['target'] != _local_identity(target['source_id'], 'candidate', 'node', target['local_id'])
+                                or edge.get('traceable') is not False):
+                            raise SourceIndexError('Invalid cross-file evidence endpoints')
                     yield (revision, lens, edge['id'], sid, local, edge['kind'], edge['source'], edge['target'],
                            _json({'mapping': e, 'provider_record': raw, 'label': edge.get('label'),
                                   'traceable': edge.get('traceable', False)}))

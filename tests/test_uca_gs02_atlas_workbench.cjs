@@ -487,3 +487,44 @@ test('symbol rule selection is explicit, invalidates old analysis and exposes ca
   h.el('symbol-profile').value='custom';h.el('symbol-profile').fire('change');assert.equal(h.mounts[0].destroyed,true);
   await h.run();assert.deepEqual(h.requests[2].dialect.symbols,{scope_policy:'nearest_candidate'});
 });
+
+test('group candidate summary and evidence are explicit and cleared on scope change',async()=>{
+  const h=await harness();h.el('scope-mode').value='repository';h.el('scope-mode').fire('change');await flush();
+  const manifest=scopeResponse('repository','atlas',['a.as','b.as']);
+  h.el('scope-preview').fire('click');await flush();h.requests[0].resolve(response(manifest));await flush();
+  h.el('group-analyze').fire('click');await flush();
+  const files=['a.as','b.as'].map(path=>({path,language:'atlas',provider_id:'atlas',status:'analyzed',source_sha256:path+'-digest',analysis:fixture(path)}));
+  const cross={coverage:'complete',summary:{unique_candidate:1,ambiguous:0,unresolved:1,partial_candidates:0,partial_unresolved:0,candidate_edge_count:1,file_dependency_count:1},references:[{reference:{name:'<script>'},status:'unresolved'}]};
+  h.requests[1].resolve(response({schema:'code-analyzer.group-analysis@1',manifest,files,counts:{analyzed:2,failed:0,stale:0},complete:true,membership_current:true,cross_file_candidates:cross,graphs:{}}));await flush();
+  assert.match(h.el('group-status').textContent,/1 unique, 0 ambiguous, 1 unresolved/);
+  assert.match(h.el('group-status').textContent,/No verified dependency or execution claims/);
+  assert.equal(h.el('group-candidates').hidden,false);
+  assert.equal(h.el('group-candidate-evidence').textContent,'');
+  h.el('group-candidates').open=true;h.el('group-candidates').fire('toggle');
+  assert.deepEqual(JSON.parse(h.el('group-candidate-evidence').textContent),cross);
+  h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
+  assert.equal(h.el('group-candidates').hidden,true);assert.equal(h.el('group-candidate-evidence').textContent,'');
+});
+
+test('cross-file candidate edges validate in actual shared graph contract', {skip:!fs.existsSync(sharedPath)},async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const python=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile
+from pathlib import Path
+from code_analyzer.group_analysis import analyze_source_group
+from code_analyzer.language_providers.inventory import resolve_source_scope
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)
+    (root/'one.as').write_text('CALL A$')
+    for p in ('two.as','three.as'): (root/p).write_text('PROCEDURE A$')
+    manifest=resolve_source_scope(root,{'mode':'repository','language':'atlas'})
+    result=analyze_source_group(root,{'scope':manifest['scope'],'selection_id':manifest['selection_id'],'dialect':{'symbols':{'profile':'illustrative'}}})
+    print(json.dumps(result['graphs']['graph_view']['graph_view']))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(python.status,0,python.stderr);
+  const view=JSON.parse(python.stdout);const validated=shared.validateInteractiveGraphView(view);
+  const edges=validated.edges.filter(e=>e.kind==='candidate_cross_file_reference');
+  assert.equal(edges.length,2);assert.ok(edges.every(e=>!e.traceable));
+  assert.equal(validated.edges.length,view.display.coverage.total_edges);
+});

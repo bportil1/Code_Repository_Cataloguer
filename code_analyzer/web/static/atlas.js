@@ -85,6 +85,13 @@
   const groupPanel = byId("atlas-group-results");
   const groupStatus = byId("atlas-group-status");
   const groupFiles = byId("atlas-group-files");
+  const groupCandidates = byId("atlas-group-candidates");
+  const groupCandidateEvidence = byId("atlas-group-candidate-evidence");
+  groupCandidates?.addEventListener("toggle", () => {
+    const data = groupResult?.cross_file_candidates;
+    if (groupCandidateEvidence) groupCandidateEvidence.textContent = groupCandidates.open && data
+      ? JSON.stringify(data, null, 2) : "";
+  });
 
   function clearGroup() {
     if (groupResult) {
@@ -95,6 +102,8 @@
     groupPanel.hidden = true;
     groupFiles.replaceChildren();
     groupStatus.textContent = "";
+    if (groupCandidates) { groupCandidates.hidden = true; groupCandidates.open = false; }
+    if (groupCandidateEvidence) groupCandidateEvidence.textContent = "";
     if (mode() !== "single") runStatus.textContent = "Resolve and review the selected scope, then analyze the group.";
   }
 
@@ -198,13 +207,22 @@
       groupResult = result;
       const {analyzed, failed, stale} = result.counts;
       const graph = result.graphs?.ast_graph_view?.graph_view;
+      const cross = result.cross_file_candidates;
+      const summary = cross?.summary;
+      if (groupCandidates) groupCandidates.hidden = !summary;
+      const crossStatus = summary
+        ? `Cross-file candidates (${cross.coverage} coverage): ${summary.unique_candidate} unique, ${summary.ambiguous} ambiguous, ` +
+          `${summary.unresolved} unresolved, ${summary.partial_candidates} partial matches, ${summary.partial_unresolved} partial unresolved; ` +
+          `${summary.candidate_edge_count} candidate edges across ${summary.file_dependency_count} file pairs. ` +
+          "No verified dependency or execution claims. "
+        : (language() === "atlas" ? "Cross-file candidates disabled; configure declaration and reference rules to enable them. " : "");
       groupStatus.textContent = `${analyzed} analyzed · ${failed} failed · ${stale} stale. ` +
         (graph ? `Combined hierarchy: ${graph.nodes.length} nodes, ${graph.edges.length} relationships. ` : "") +
         (result.complete ? "Reviewed scope processed. " : "Partial result; review unavailable or changed files. ") +
         (!result.membership_current ? "Scope membership changed during analysis; resolve again. " : "") +
         (result.source_index?.state === "indexed" ? "Provider evidence indexed locally. " :
           result.source_index?.state === "failed" ? `Source index failed: ${result.source_index.error}. ` : "") +
-        "Select an analyzed file below to inspect its retained artifact. No cross-file semantic resolution or atomic snapshot.";
+        crossStatus + "Select an analyzed file below to inspect its retained artifact. No atomic snapshot.";
       for (const row of result.files) {
         const button = document.createElement("button");
         button.type = "button";

@@ -253,6 +253,11 @@
           <section id="atlas-group-results" hidden aria-label="Group analysis results">
             <h4>Group analysis</h4>
             <p id="atlas-group-status" role="status" class="muted"></p>
+            <details id="atlas-group-candidates" hidden>
+              <summary>Cross-file candidate evidence</summary>
+              <p class="muted">Typed lexical candidates under the configured rules; file-scope declarations are not verified exports. Incomplete groups cannot establish uniqueness or absence. Unresolved names may refer to sources outside the selected scope.</p>
+              <pre id="atlas-group-candidate-evidence"></pre>
+            </details>
             <div id="atlas-group-files" class="atlas-file-list"></div>
           </section>
           <div id="atlas-overview"></div>

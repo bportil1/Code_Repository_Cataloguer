@@ -123,7 +123,8 @@ def test_file_group_graph_and_persistent_scope_evidence(tmp_path):
     manifest=resolve_source_scope(tmp_path,{'mode':'repository','language':'atlas'})
     req={'scope':manifest['scope'],'selection_id':manifest['selection_id'],'dialect':dialect}
     group=analyze_source_group(tmp_path,req)
-    assert group['complete'] and not group['cross_file_resolution']
+    assert group['complete'] and group['cross_file_resolution']
+    assert group['cross_file_candidates']['summary']['unique_candidate'] == 1
     assert group['files'][1]['analysis']==single
     assert all(not e['traceable'] for e in group['graphs']['graph_view']['graph_view']['edges'])
     index=SourceIndex(tmp_path);index.record_group(group)

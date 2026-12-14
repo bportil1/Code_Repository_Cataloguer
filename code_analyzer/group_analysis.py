@@ -1,6 +1,6 @@
 """Repository-scoped, read-only aggregation of provider-owned source artifacts.
 
-No cross-file semantics are inferred here. IDs identify occurrences within a
+Cross-file associations are explicitly unverified candidates. IDs identify occurrences within a
 source and lens namespace; the analysis revision binds their content. Source
 verification is sequential, not an atomic multi-file filesystem snapshot.
 """
@@ -12,6 +12,7 @@ from .language_providers.inventory import resolve_source_scope
 from .language_providers.navigation import SourceChangedError, verify_source_revision
 from .language_providers._atlas_engine.dialect import analysis_config_from_dialect
 from .source_analysis import atlas_syntax_response, python_syntax_response
+from .atlas_group_resolution import POLICY, resolve_group_candidates
 
 SCHEMA = 'code-analyzer.group-analysis@1'
 LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate'}
@@ -88,8 +89,31 @@ def aggregate_graph(files, lens, revision):
             'evidence': evidence}
 
 
+def _attach_cross_file_candidates(entry, candidates):
+    view = entry['graph_view']
+    nodes = {node['id'] for node in view['nodes']}
+    for outcome in candidates['references']:
+        source = outcome['reference']
+        source_node = _local_identity(source['source_id'], 'candidate', 'node', source['local_id'])
+        for target in outcome['targets']:
+            target_node = _local_identity(target['source_id'], 'candidate', 'node', target['local_id'])
+            if source_node not in nodes or target_node not in nodes:
+                raise ValueError('Cross-file candidate endpoint absent from graph')
+            eid = _local_identity(source['source_id'], 'candidate', 'cross_file_edge',
+                                  [source['local_id'], target['source_id'], target['local_id']])
+            view['edges'].append({'id': eid, 'source': source_node, 'target': target_node,
+                'kind': 'candidate_cross_file_reference', 'label': 'cross-file candidate — ' + outcome['status'].replace('_', ' '),
+                'directed': True, 'traceable': False, 'presentation': {'stroke': '#9a6a12', 'dashed': True}})
+            entry['evidence'].append({'id': eid, 'source_id': source['source_id'], 'kind': 'cross_file_edge',
+                'local_id': source['local_id'], 'cross_file_record': {'reference': source, 'target': target,
+                    'status': outcome['status'], 'policy': candidates['policy'], 'coverage': candidates['coverage'],
+                    'semantic_status': 'unverified', 'execution_semantics': 'unknown'}})
+    view['title'] = 'Combined ATLAS candidate graph — cross-file lexical candidates, not verified dependencies or execution'
+    view['display']['coverage']['total_edges'] = len(view['edges'])
+
+
 def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True):
-    if (not isinstance(request, dict) or set(request) - {'scope', 'selection_id', 'dialect'}
+    if (not isinstance(request, dict) or set(request) - {'scope', 'selection_id', 'dialect', 'cross_file_policy'}
             or not isinstance(request.get('selection_id'), str)):
         raise ValueError('Expected a reviewed scope and selection ID')
     base = Path(root).resolve(strict=True)
@@ -104,6 +128,12 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
     if 'dialect' in request and not isinstance(request['dialect'], dict):
         raise ValueError('dialect must be an object')
     config = analysis_config_from_dialect(request.get('dialect')) if language == 'atlas' else None
+    # A configured reference vocabulary is explicit opt-in to candidate
+    # matching. Callers can disable matching independently for group analysis.
+    default_policy = POLICY if config and config.symbols.reference_introducers else 'disabled'
+    policy = request.get('cross_file_policy', default_policy)
+    if policy not in ('disabled', POLICY) or (language != 'atlas' and policy != 'disabled'):
+        raise ValueError('Invalid ATLAS cross-file candidate policy')
     repository_id = _digest(str(base))
     files = []
     for member in manifest['files']:
@@ -130,18 +160,26 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
         membership_current = resolve_source_scope(base, manifest['scope'], **options)['selection_id'] == manifest['selection_id']
     except (ValueError, OSError):
         membership_current = False
-    revision = _digest([repository_id, manifest['selection_id'], [list(extra_excludes), use_gitignore], request.get('dialect'),
+    revision_parts = [repository_id, manifest['selection_id'], [list(extra_excludes), use_gitignore], request.get('dialect'),
                         membership_current, [(r['source_id'], r['status'], r.get('source_sha256'),
-                        r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]])
+                        r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]]
+    if policy != 'disabled':
+        revision_parts.append(policy)
+    revision = _digest(revision_parts)
     graphs = {lens: aggregate_graph(files, lens, revision) for lens in LENSES
               if lens != 'graph_view' or language == 'atlas'}
     counts = {status: sum(row['status'] == status for row in files) for status in ('analyzed', 'failed', 'stale')}
+    complete = membership_current and counts['analyzed'] == manifest['file_count']
+    candidates = None
+    if policy != 'disabled':
+        candidates = resolve_group_candidates(files, complete=complete)
+        _attach_cross_file_candidates(graphs['graph_view'], candidates)
     return {'schema': SCHEMA, 'repository_id': repository_id, 'manifest': manifest,
             'analysis_revision': revision, 'membership_current': membership_current,
             'scan_options': [list(extra_excludes), use_gitignore], 'dialect': request.get('dialect'),
             'files': files, 'counts': counts, 'graphs': graphs,
-            'complete': membership_current and counts['analyzed'] == manifest['file_count'],
-            'cross_file_resolution': False, 'atomic_snapshot': False}
+            'complete': complete, 'cross_file_policy': policy,
+            'cross_file_candidates': candidates, 'cross_file_resolution': candidates is not None, 'atomic_snapshot': False}
 
 
 def analyze_and_index_group(index, request):
