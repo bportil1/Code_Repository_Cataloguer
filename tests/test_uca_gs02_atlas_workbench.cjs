@@ -655,6 +655,8 @@ test('late group graph callbacks and old endpoint buttons cannot cross group len
 test('partial file overview exposes unavailable member evidence but cannot navigate it',async()=>{
   const data=systemFixture();const unavailable=data.files[1];unavailable.status='stale';unavailable.error='changed';
   data.counts={analyzed:2,failed:0,stale:1};data.complete=false;
+  // Synthetic presentation-only fixture, not a sealed backend result.
+  delete data.analysis_snapshot;
   // A projection with an explicitly stale node and no candidate edges.
   data.system_graph.graph_view.edges=[];
   data.system_graph.graph_view.display.coverage.total_edges=0;
@@ -681,6 +683,8 @@ test('group record browser exposes records beyond its first presentation page',a
     entry.evidence.push({id:sid,kind:'file',source_id:sid,local_id:null});
   }
   data.manifest.file_count=data.files.length;data.counts.failed=101;data.complete=false;
+  // Synthetic presentation-only fixture, not a sealed backend result.
+  delete data.analysis_snapshot;
   entry.graph_view.display.coverage.total_nodes=entry.graph_view.nodes.length;
   const h=await harness();await loadSystem(h,data);h.loads[0].reject(new Error('not mounted'));await flush();
   assert.equal(h.el('system-records').children.length,100);
@@ -891,4 +895,23 @@ test('traversal historical access is explicit and stale group responses are disc
   assert.equal(h.el('rel-result-links').children.length,0);assert.match(h.el('rel-result-status').textContent,/stale index/);
   h.el('rel-run').fire('click');await flush();h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
   h.requests[4].resolve(response(payload));await flush();assert.equal(h.el('rel-result').textContent,'');
+});
+
+
+test('group snapshot identity and persistence status cannot disagree',async()=>{
+  const h=await harness();h.el('scope-mode').value='repository';h.el('scope-mode').fire('change');await flush();
+  const manifest=scopeResponse('repository','atlas',['a.as']);
+  h.el('scope-preview').fire('click');await flush();h.requests[0].resolve(response(manifest));await flush();
+  const result={schema:'code-analyzer.group-analysis@1',manifest,analysis_revision:'rev',repository_id:'repo',
+    files:[{path:'a.as',language:'atlas',provider_id:'atlas',status:'analyzed',source_sha256:'a.as-digest',analysis:fixture('a.as')}],
+    counts:{analyzed:1,failed:0,stale:0},complete:true,membership_current:true,graphs:{},
+    analysis_snapshot:{schema:'code-analyzer.analysis-snapshot@1',analysis_revision:'rev',repository_id:'repo',selection_id:manifest.selection_id,complete:true,atomic_snapshot:false,snapshot_id:'seal'},
+    source_index:{state:'indexed',snapshot_id:'other'}};
+  h.el('group-analyze').fire('click');await flush();h.requests[1].resolve(response(result));await flush();
+  assert.match(h.el('group-status').textContent,/Mismatched analysis snapshot/);
+  assert.equal(h.el('group-files').children.length,0);
+  h.el('group-analyze').fire('click');await flush();result.source_index.snapshot_id='seal';
+  h.requests[2].resolve(response(result));await flush();
+  assert.match(h.el('group-status').textContent,/Snapshot seal · retained locally/);
+  assert.equal(h.el('group-files').children.length,1);
 });

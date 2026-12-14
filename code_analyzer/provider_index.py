@@ -11,12 +11,21 @@ from .language_providers.navigation import verify_source_revision
 from .source_index import SourceIndexError, _like, _page
 from .relationship_evidence import SCHEMA as RELATIONSHIP_SCHEMA, build_relationship_evidence
 
+from .analysis_snapshot import validate_analysis_snapshot, snapshot_parts, content_digest
+
 INDEX_SCHEMA = 'code-analyzer.provider-index@1'
 DDL = '''
 CREATE TABLE IF NOT EXISTS provider_revisions (
  revision TEXT PRIMARY KEY, schema TEXT NOT NULL, repository_id TEXT NOT NULL,
  manifest_json TEXT NOT NULL, scan_options_json TEXT NOT NULL, configuration_json TEXT NOT NULL, complete INTEGER NOT NULL,
  membership_current INTEGER NOT NULL, counts_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_snapshots (
+ revision TEXT PRIMARY KEY REFERENCES provider_revisions(revision) ON DELETE CASCADE,
+ snapshot_id TEXT NOT NULL, manifest_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_snapshot_parts (
+ revision TEXT NOT NULL REFERENCES provider_snapshots(revision) ON DELETE CASCADE,
+ kind TEXT NOT NULL, part_key TEXT NOT NULL, content_json TEXT NOT NULL,
+ PRIMARY KEY(revision,kind,part_key));
 CREATE TABLE IF NOT EXISTS provider_files (
  revision TEXT NOT NULL REFERENCES provider_revisions(revision) ON DELETE CASCADE,
  source_id TEXT NOT NULL, path TEXT NOT NULL, language TEXT NOT NULL, provider_id TEXT NOT NULL,
@@ -80,6 +89,10 @@ def _revision(value):
 
 def _has_tables(conn):
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_revisions'").fetchone() is not None
+
+
+def _has_snapshots(conn):
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_snapshots'").fetchone() is not None
 
 
 def _get_revision(index, conn, revision):
@@ -160,6 +173,9 @@ def record_group(index, group):
         old = conn.execute('SELECT schema,repository_id FROM provider_revisions WHERE revision=?', (revision,)).fetchone()
         if old and tuple(old) != (INDEX_SCHEMA, group['repository_id']):
             raise SourceIndexError('Existing revision has incompatible identity')
+        previous = conn.execute('SELECT snapshot_id FROM provider_snapshots WHERE revision=?', (revision,)).fetchone()
+        if previous and previous[0] != group.get('analysis_snapshot', {}).get('snapshot_id'):
+            raise SourceIndexError('Snapshot content differs for an existing revision')
         conn.execute('DELETE FROM provider_revisions WHERE revision=?', (revision,))
         conn.execute('INSERT INTO provider_revisions VALUES (?,?,?,?,?,?,?,?,?)',
                      (revision, INDEX_SCHEMA, group['repository_id'], _json(manifest), _json(_options(index)),
@@ -240,8 +256,18 @@ def record_group(index, group):
                           for r in relationships['records'] for i, ep in enumerate(r['targets'])))
         conn.executemany('INSERT INTO provider_relationship_facets VALUES (?,?,?)',
                          ((revision, r['id'], facet) for r in relationships['records'] for facet in set(r['facets'])))
+        # Validate after the existing record checks, but within the same
+        # transaction: no partially updated index can survive a failed seal.
+        try:
+            snapshot = validate_analysis_snapshot(group)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise SourceIndexError(f'Snapshot validation failed: {exc}') from exc
+        conn.execute('INSERT INTO provider_snapshots VALUES (?,?,?)',
+                     (revision, snapshot['snapshot_id'], _json(snapshot)))
+        conn.executemany('INSERT INTO provider_snapshot_parts VALUES (?,?,?,?)',
+                         ((revision, kind, key, _json(value)) for kind, key, value in snapshot_parts(group)))
     return {'schema': INDEX_SCHEMA, 'state': 'indexed', 'revision': revision,
-            'relationships': relationships['summary']['record_count'],
+            'relationships': relationships['summary']['record_count'], 'snapshot_id': snapshot['snapshot_id'],
             'files': len(files), 'nodes': node_count, 'edges': edge_count, 'complete': group['complete']}
 
 
@@ -277,6 +303,65 @@ def group_status(index, revision):
         return _status(index, conn, _get_revision(index, conn, revision))
 
 
+def load_group_snapshot(index, revision, *, allow_historical=False, include_group=True):
+    """Read and verify retained artifacts in one local index transaction."""
+    revision = _revision(revision)
+    if type(allow_historical) is not bool or type(include_group) is not bool:
+        raise ValueError('Snapshot flags must be boolean')
+    with index._read() as conn:
+        row = _get_revision(index, conn, revision)
+        status = _status(index, conn, row)
+        if status['state'] != 'current' and not allow_historical:
+            raise SourceIndexError(f"Group revision is {status['state']}; explicitly request historical evidence")
+        if not _has_snapshots(conn):
+            raise SourceIndexError('Revision predates retained snapshots; rerun group analysis')
+        stored = conn.execute('SELECT snapshot_id,manifest_json FROM provider_snapshots WHERE revision=?', (revision,)).fetchone()
+        if stored is None:
+            raise SourceIndexError('Revision predates retained snapshots; rerun group analysis')
+        try:
+            snapshot = json.loads(stored['manifest_json'])
+            if (snapshot['snapshot_id'] != stored['snapshot_id'] or snapshot['analysis_revision'] != revision
+                    or snapshot['repository_id'] != row['repository_id']):
+                raise ValueError('Snapshot identity mismatch')
+            expected = {(part['kind'], part['key']): part['sha256'] for part in snapshot['parts']}
+            if len(expected) != len(snapshot['parts']):
+                raise ValueError('Duplicate snapshot part')
+            group, files = {}, {}
+            for part in conn.execute('SELECT kind,part_key,content_json FROM provider_snapshot_parts WHERE revision=?', (revision,)):
+                kind, key = part['kind'], part['part_key']
+                value = json.loads(part['content_json'])
+                if expected.pop((kind, key), None) != content_digest(value):
+                    raise ValueError('Snapshot part digest mismatch')
+                if kind == 'section':
+                    group[key] = value
+                elif kind == 'file':
+                    files[int(key)] = value
+                else:
+                    raise ValueError('Unknown snapshot part')
+            if expected or set(files) != set(range(len(files))):
+                raise ValueError('Incomplete snapshot parts')
+            group['files'] = [files[i] for i in range(len(files))]
+            group['analysis_snapshot'] = snapshot
+            validate_analysis_snapshot(group)
+            if (group['manifest'] != json.loads(row['manifest_json']) or
+                    group['scan_options'] != json.loads(row['scan_options_json']) or
+                    group['counts'] != json.loads(row['counts_json']) or
+                    group['complete'] != bool(row['complete']) or
+                    group['membership_current'] != bool(row['membership_current'])):
+                raise ValueError('Snapshot metadata differs from index')
+            indexed_files = {file['source_id']: tuple(file) for file in conn.execute(
+                'SELECT source_id,path,language,provider_id,source_sha256,status,error FROM provider_files WHERE revision=?',
+                (revision,))}
+            keys = ('source_id','path','language','provider_id','source_sha256','status','error')
+            if indexed_files != {file['source_id']: tuple(file.get(key) for key in keys) for file in group['files']}:
+                raise ValueError('Snapshot source inventory differs from index')
+        except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
+            raise SourceIndexError(f'Invalid retained snapshot: {exc}') from exc
+        return {'schema': 'code-analyzer.retained-snapshot@1', 'analysis_snapshot': snapshot,
+                'status': status, 'integrity_verified': True,
+                **({'group': group} if include_group else {})}
+
+
 def _unpack(row):
     record = dict(row)
     for key in list(record):
@@ -295,7 +380,10 @@ def group_revisions(index, *, limit=100, offset=0):
         args = (_digest(str(index.root)), INDEX_SCHEMA)
         clause = ' FROM provider_revisions WHERE repository_id=? AND schema=?'
         total = conn.execute('SELECT COUNT(*)' + clause, args).fetchone()[0]
-        rows = conn.execute('SELECT *' + clause + ' ORDER BY revision LIMIT ? OFFSET ?', (*args, limit, offset))
+        snapshot_column = ('(SELECT snapshot_id FROM provider_snapshots s WHERE s.revision=provider_revisions.revision)'
+                           if _has_snapshots(conn) else 'NULL')
+        rows = conn.execute('SELECT *, ' + snapshot_column + ' AS snapshot_id' + clause +
+                            ' ORDER BY revision LIMIT ? OFFSET ?', (*args, limit, offset))
         return {'total': total, 'limit': limit, 'offset': offset, 'items': [_unpack(row) for row in rows]}
 
 

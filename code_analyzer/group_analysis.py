@@ -14,7 +14,8 @@ from .language_providers._atlas_engine.dialect import analysis_config_from_diale
 from .source_analysis import atlas_syntax_response, python_syntax_response
 from .atlas_group_resolution import POLICY, resolve_group_candidates
 from .group_graph_presentation import system_graph_view
-from .relationship_evidence import SCHEMA as RELATIONSHIP_SCHEMA, build_relationship_evidence
+from .relationship_evidence import build_relationship_evidence
+from .analysis_snapshot import group_revision, build_analysis_snapshot
 
 SCHEMA = 'code-analyzer.group-analysis@1'
 LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate',
@@ -165,16 +166,11 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
         membership_current = resolve_source_scope(base, manifest['scope'], **options)['selection_id'] == manifest['selection_id']
     except (ValueError, OSError):
         membership_current = False
-    revision_parts = [RELATIONSHIP_SCHEMA, repository_id, manifest['selection_id'], [list(extra_excludes), use_gitignore], request.get('dialect'),
-                        membership_current, [(r['source_id'], r['status'], r.get('source_sha256'),
-                        r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]]
-    if policy != 'disabled':
-        revision_parts.append(policy)
     flow_revisions = [(r['source_id'], r['analysis']['control_flow_view']['source_revision'])
                       for r in files if r['status'] == 'analyzed' and 'control_flow_view' in r['analysis']]
-    if flow_revisions:
-        revision_parts.append(['control-flow', flow_revisions])
-    revision = _digest(revision_parts)
+    revision = group_revision(repository_id=repository_id, manifest=manifest,
+        scan_options=[list(extra_excludes), use_gitignore], dialect=request.get('dialect'),
+        policy=policy, membership_current=membership_current, files=files)
     graphs = {lens: aggregate_graph(files, lens, revision) for lens in LENSES
               if (lens != 'graph_view' or language == 'atlas')
               and (lens != 'control_flow_view' or flow_revisions)}
@@ -184,7 +180,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
     if policy != 'disabled':
         candidates = resolve_group_candidates(files, complete=complete)
         _attach_cross_file_candidates(graphs['graph_view'], candidates)
-    return {'schema': SCHEMA, 'repository_id': repository_id, 'manifest': manifest,
+    result = {'schema': SCHEMA, 'repository_id': repository_id, 'manifest': manifest,
             'analysis_revision': revision, 'membership_current': membership_current,
             'scan_options': [list(extra_excludes), use_gitignore], 'dialect': request.get('dialect'),
             'files': files, 'counts': counts, 'graphs': graphs,
@@ -197,6 +193,8 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
             'cross_file_candidates': candidates, 'cross_file_resolution': candidates is not None,
             'relationship_evidence': build_relationship_evidence(files, revision=revision, complete=complete,
                                                                  cross_candidates=candidates), 'atomic_snapshot': False}
+    result['analysis_snapshot'] = build_analysis_snapshot(result)
+    return result
 
 
 def analyze_and_index_group(index, request):

@@ -145,6 +145,10 @@ class SourceIndex:
         from .provider_index import record_group
         return record_group(self, group)
 
+    def load_group_snapshot(self, revision: str, **options) -> dict:
+        from .provider_index import load_group_snapshot
+        return load_group_snapshot(self, revision, **options)
+
     def group_status(self, revision: str) -> dict:
         from .provider_index import group_status
         return group_status(self, revision)

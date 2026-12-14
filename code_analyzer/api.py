@@ -129,6 +129,10 @@ class CodeAnalyzer:
         from .group_analysis import analyze_and_index_group
         return analyze_and_index_group(self._source_index(), request)
 
+    def load_analysis_snapshot(self, revision: str, **options) -> dict:
+        """Retrieve exact retained group evidence, without re-running parsers."""
+        return self._source_index().load_group_snapshot(revision, **options)
+
     def group_index_status(self, revision: str) -> dict:
         return self._source_index().group_status(revision)
 

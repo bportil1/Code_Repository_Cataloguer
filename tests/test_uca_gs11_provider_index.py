@@ -217,6 +217,9 @@ def test_group_index_route_and_persistence_failure(tmp_path, monkeypatch):
     assert query()['schema'] == 'code-analyzer.relationship-traversal@1' and query()['total'] == 0
     data[0] = {'action':'revisions'}; assert query()['total'] == 1
     data[0] = {'action':'status', 'revision':result['analysis_revision']}; assert query()['state'] == 'current'
+    data[0] = {'action':'snapshot', 'revision':result['analysis_revision'], 'include_group':False}
+    assert query()['analysis_snapshot'] == result['analysis_snapshot'] and query()['integrity_verified']
+    assert 'group' not in query()
     data[0] = {'action':'unknown'}; assert query()[1] == 400
     data[0] = request(tmp_path)
     def unavailable(*args): raise SourceIndexError('index unavailable')

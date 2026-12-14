@@ -585,6 +585,13 @@
               row.analysis.snapshot.source_sha256 !== row.source_sha256)))) {
         throw new Error("Invalid or mismatched group analysis response");
       }
+      const seal = result.analysis_snapshot;
+      if (seal && (seal.schema !== "code-analyzer.analysis-snapshot@1" ||
+          seal.analysis_revision !== result.analysis_revision || seal.selection_id !== manifest.selection_id ||
+          seal.repository_id !== result.repository_id || seal.complete !== result.complete || seal.atomic_snapshot !== false ||
+          (result.source_index?.state === "indexed" && result.source_index.snapshot_id !== seal.snapshot_id))) {
+        throw new Error("Mismatched analysis snapshot identity");
+      }
       groupResult = result;
       relationshipOffset = 0;
       renderRelationships();
@@ -605,6 +612,7 @@
         (!result.membership_current ? "Scope membership changed during analysis; resolve again. " : "") +
         (result.source_index?.state === "indexed" ? "Provider evidence indexed locally. " :
           result.source_index?.state === "failed" ? `Source index failed: ${result.source_index.error}. ` : "") +
+        (seal ? `Snapshot ${seal.snapshot_id} · ${result.source_index?.state === "indexed" ? "retained locally" : "not persisted"}. ` : "") +
         crossStatus + "Select an analyzed file below to inspect its retained artifact. No atomic snapshot.";
       for (const row of result.files) {
         const button = document.createElement("button");
