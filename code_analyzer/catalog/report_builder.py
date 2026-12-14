@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
+
+from code_analyzer.browser_policy import render_catalog_page
 
 from .catalog_builder import build_catalog
 
@@ -30,14 +31,9 @@ def build_report(
     javascript = (WEB_ROOT / "static" / "catalog.js").read_text(
         encoding="utf-8"
     )
-    data = json.dumps(catalog.to_dict(), ensure_ascii=False).replace(
-        "</", "<\\/"
-    )
-
-    html = (
-        template.replace("/*__CATALOG_CSS__*/", css)
-        .replace("/*__CATALOG_DATA__*/", data)
-        .replace("/*__CATALOG_JS__*/", javascript)
+    html, _ = render_catalog_page(
+        template, css=css, scripts=[javascript], catalog=catalog.to_dict(),
+        static_export=True,
     )
 
     output = output_path.expanduser().resolve()

@@ -72,6 +72,27 @@ See [USER_MANUAL.md](USER_MANUAL.md) for workflow instructions, data interpretat
 
 Code Analyzer is a standalone application: it owns its repository analysis, local caches, optional source changes and user interface. **Project Assistant Host (PAH)** is a separate orchestrator; it may supply a selected repository, launch independently supervised module processes and expose module status. It does not become the owner of Code Analyzer's parsing or similarity algorithms. Installation and availability of these integrations depend on the installed PAH environment. See [INSTALL.md](INSTALL.md).
 
+## External communication boundary
+
+Code Analyzer analyzes existing filesystem repositories; its call and dependency
+networks are analytical graphs, not external network services. It does not clone
+or fetch Git repositories, download models, provision dependencies, or execute
+analyzed Python/ATLAS code. PAH owns managed acquisition and installation, and
+those operations are governed by its canonical external communication policy.
+
+The live browser uses same-origin API calls and installed local PAH_Shared assets.
+A Content Security Policy restricts automatic external resource loads in both
+standalone and PAH-hosted views, independent of the host permission. Exported
+HTML reports carry an embedded resource policy with API connections disabled.
+Missing shared assets must be supplied locally; there is no CDN fallback.
+The core analysis API and CLI remain usable without PAH or PAH_Shared.
+
+This is an application-level boundary, not an OS network sandbox: it does not
+control user-initiated navigation, browser extensions, remote filesystem mounts,
+modified reports, third-party code, or independent package-manager commands.
+Any future owner-side network executor must consult the current PAH_Shared
+runtime policy immediately before each external operation.
+
 ## Scope and interpretation
 
 - Python relationship and similarity views are derived from static analysis. They are **not** proofs of runtime behavior or program equivalence.

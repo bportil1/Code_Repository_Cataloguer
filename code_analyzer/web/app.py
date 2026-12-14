@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any, Callable
 
 from flask import Flask, Response, abort, jsonify, make_response, request, stream_with_context
 
 from code_analyzer.api import CodeAnalyzer
+from code_analyzer.browser_policy import render_catalog_page
 
 ROOT = Path(__file__).resolve().parent
 
@@ -80,10 +80,8 @@ def create_app(
         # Keep each module in its own script element. A repository-specific
         # rendering error in one view must not prevent repository controls or
         # the other tabs from initializing.
-        script_blocks = "\n".join(
-            "<script>\n"
-            + (ROOT / "static" / filename).read_text(encoding="utf-8")
-            + "\n</script>"
+        scripts = [
+            (ROOT / "static" / filename).read_text(encoding="utf-8")
             for filename in (
                 "catalog.js",
                 "repository_map.js",
@@ -92,18 +90,19 @@ def create_app(
                 "repository_session.js",
                 "atlas.js",
             )
-        )
-        data = json.dumps(catalog, ensure_ascii=False).replace("</", "<\\/")
+        ]
         controls = (ROOT / "templates" / "refactor_controls.html").read_text(
             encoding="utf-8"
         )
-        rendered = (
-            html.replace("/*__CATALOG_CSS__*/", css)
-            .replace("/*__CATALOG_DATA__*/", data)
-            .replace("</main>", "</main>\n" + controls)
-            .replace("<script>\n/*__CATALOG_JS__*/\n  </script>", script_blocks)
+        rendered, policy = render_catalog_page(
+            html, css=css, scripts=scripts, catalog=catalog, controls=controls,
         )
         response = make_response(rendered)
+        # Every supported workflow uses local assets or same-origin API calls.
+        # This boundary remains local even if the host enables external access.
+        response.headers["Content-Security-Policy"] = policy
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-DNS-Prefetch-Control"] = "off"
         # Repository switching changes process-local state. Never let the browser
         # reuse the HTML/embedded catalog from the previous repository.
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
