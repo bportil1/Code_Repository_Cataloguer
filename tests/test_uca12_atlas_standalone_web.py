@@ -91,6 +91,8 @@ def test_atlas_route_handlers_execute_with_active_repository_without_flask(tmp_p
     artifact = ok["snapshot"]["provider_artifact"]
     assert artifact["summary"]["statement_count"] == 3
     assert len(artifact["graph"]["edges"]) == 3
+    assert ok["graph_view"]["display"]["coverage"] == {"scope": "exhaustive", "total_nodes": 4, "total_edges": 3}
+    assert [e["id"] for e in ok["graph_view"]["edges"]] == [e["id"] for e in artifact["graph"]["edges"]]
     fake_request.get_json = lambda **kwargs: {"path": "../sample.as"}
     rejected, status = routes[("POST", "/api/atlas/analyze")]()
     assert status == 400 and "error" in rejected

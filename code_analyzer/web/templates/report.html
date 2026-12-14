@@ -202,6 +202,17 @@
           <h3>Structural analysis</h3>
           <p id="atlas-analysis-status" class="muted" role="status">Select an ATLAS source file to run the ATLAS parser.</p>
           <div id="atlas-overview"></div>
+          <section class="atlas-graph-panel" aria-label="ATLAS candidate graph">
+            <h3>Code graph</h3>
+            <p class="muted">Source-order and candidate relationships only. This is not a control flow graph. All graph records from the selected file are supplied; the structural table remains available below.</p>
+            <p id="atlas-graph-status" class="muted" role="status">Analyze a file to visualize its graph.</p>
+            <button id="atlas-graph-retry" type="button" hidden>Retry graph viewer</button>
+            <div id="atlas-graph-host" hidden></div>
+            <div id="atlas-graph-detail" aria-live="polite" hidden>
+              <h4>Selected graph record</h4>
+              <pre id="atlas-graph-evidence"></pre>
+            </div>
+          </section>
           <label for="atlas-node-search">Filter structural nodes</label>
           <input id="atlas-node-search" type="search" placeholder="Kind, name or line">
           <div id="atlas-node-list" class="atlas-node-list"></div>

@@ -14,8 +14,10 @@ def test_report_exposes_opt_in_workbench_and_preserves_owner_exports():
     assert 'id="repository-map-edge-inspector"' in html
     for value in ('json', 'csv', 'graphml', 'dot'):
         assert f'<option value="{value}">' in html
-    assert 'import("/pah-shared/interactive_graph_view.mjs")' in js
-    assert 'link.href = "/pah-shared/interactive_graph_view.css"' in js
+    loader = (ROOT / 'code_analyzer/web/static/shared_graph_loader.js').read_text()
+    assert 'import("/pah-shared/interactive_graph_view.mjs")' in loader
+    assert 'link.href = "/pah-shared/interactive_graph_view.css"' in loader
+    assert 'window.CodeAnalyzerSharedGraph.load()' in js
     assert 'url.searchParams.set("map_renderer", mapState.renderer)' in js
 
 

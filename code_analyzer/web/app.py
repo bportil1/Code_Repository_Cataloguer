@@ -84,6 +84,7 @@ def create_app(
             (ROOT / "static" / filename).read_text(encoding="utf-8")
             for filename in (
                 "catalog.js",
+                "shared_graph_loader.js",
                 "repository_map.js",
                 "refactor.js",
                 "similarity.js",

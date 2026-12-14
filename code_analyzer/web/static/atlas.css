@@ -16,3 +16,11 @@
 .atlas-overview-list span { border: 1px solid var(--border); border-radius: 0.4rem; padding: 0.35rem 0.5rem; }
 .atlas-diagnostics { overflow-wrap: anywhere; max-height: 15rem; overflow-y: auto; }
 @media (max-width: 850px) { .atlas-layout { grid-template-columns: 1fr; } }
+
+/* Shared graph rendering is viewport-based; no analytical record ceiling. */
+.atlas-graph-panel { min-width: 0; margin: 1rem 0; }
+#atlas-graph-host { min-width: 0; margin-top: .65rem; }
+#atlas-graph-host[hidden], #atlas-graph-retry[hidden], #atlas-graph-detail[hidden] { display: none !important; }
+#atlas-graph-host .pah-ig-workbench:not(:fullscreen) .pah-ig-stage { min-height: 28rem; }
+#atlas-graph-host .pah-ig-workbench:not(:fullscreen) .pah-interactive-graph { height: max(36rem, 68vh); }
+#atlas-graph-evidence { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }

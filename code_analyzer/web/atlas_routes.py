@@ -56,7 +56,9 @@ def register_atlas_routes(app, analyzer) -> None:
             )
             if snapshot["language"] != "atlas":
                 raise ValueError("Selected source did not resolve to the ATLAS provider")
-            return jsonify({"ok": True, "snapshot": snapshot})
+            from code_analyzer.atlas_graph_presentation import atlas_graph_view
+            return jsonify({"ok": True, "snapshot": snapshot,
+                            "graph_view": atlas_graph_view(snapshot)})
         except SourceChangedError as exc:
             return jsonify({"error": str(exc)}), 409
         except (ValueError, OSError) as exc:
