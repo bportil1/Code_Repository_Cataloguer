@@ -254,6 +254,21 @@
           <section id="atlas-group-results" hidden aria-label="Group analysis results">
             <h4>Group analysis</h4>
             <p id="atlas-group-status" role="status" class="muted"></p>
+            <details id="atlas-snapshot-audit" hidden>
+              <summary>Snapshot, index and diagnostic consistency</summary>
+              <p class="muted">Verify the retained snapshot against its indexed evidence, including the selected group graph record. Counts describe retained analysis, not runtime execution. Verification is read-only and is not an atomic filesystem snapshot.</p>
+              <label><input id="atlas-audit-historical" type="checkbox"> Explicitly allow historical or partial evidence</label>
+              <button id="atlas-audit-run" type="button">Verify snapshot and index</button>
+              <p id="atlas-audit-status" role="status" class="muted"></p>
+              <div id="atlas-audit-summary"></div>
+              <details><summary>Detailed metric and index counts</summary><pre id="atlas-audit-metrics"></pre></details>
+              <pre id="atlas-audit-selection"></pre>
+              <h5>Retained parser diagnostics</h5>
+              <button id="atlas-audit-prev" type="button" disabled>Previous diagnostics</button>
+              <button id="atlas-audit-next" type="button" disabled>Next diagnostics</button>
+              <span id="atlas-audit-page" role="status"></span>
+              <div id="atlas-audit-diagnostics" class="atlas-file-list"></div>
+            </details>
             <details id="atlas-group-candidates" hidden>
               <summary>Cross-file candidate evidence</summary>
               <p class="muted">Typed lexical candidates under the configured rules; file-scope declarations are not verified exports. Incomplete groups cannot establish uniqueness or absence. Unresolved names may refer to sources outside the selected scope.</p>

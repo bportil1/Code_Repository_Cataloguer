@@ -220,6 +220,9 @@ def test_group_index_route_and_persistence_failure(tmp_path, monkeypatch):
     data[0] = {'action':'snapshot', 'revision':result['analysis_revision'], 'include_group':False}
     assert query()['analysis_snapshot'] == result['analysis_snapshot'] and query()['integrity_verified']
     assert 'group' not in query()
+    data[0] = {'action':'audit', 'revision':result['analysis_revision'], 'snapshot_id':result['analysis_snapshot']['snapshot_id']}
+    assert query()['index_consistent']
+    data[0]['snapshot_id'] = '0'*64; assert query()[1] == 409
     data[0] = {'action':'unknown'}; assert query()[1] == 400
     data[0] = request(tmp_path)
     def unavailable(*args): raise SourceIndexError('index unavailable')

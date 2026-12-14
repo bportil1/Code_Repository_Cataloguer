@@ -41,6 +41,8 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
                 result = source_index.group_revisions(**params)
             elif action == 'snapshot':
                 result = source_index.load_group_snapshot(**params)
+            elif action == 'audit':
+                result = source_index.audit_group_snapshot(**params)
             elif action == 'status':
                 result = source_index.group_status(**params)
             elif action == 'relationships':

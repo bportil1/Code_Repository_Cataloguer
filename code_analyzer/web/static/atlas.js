@@ -236,8 +236,112 @@
   let systemOffset = 0;
   const fileLens = {ast_graph_view: "syntax", source_sequence_view: "sequence", graph_view: "candidate", control_flow_view: "control"};
 
+  const audit = name => byId(`atlas-audit-${name}`);
+  const auditPanel = byId("atlas-snapshot-audit");
+  let auditSerial = 0, auditOffset = 0;
+  function clearAudit() {
+    ++auditSerial;
+    auditOffset = 0;
+    audit("status").textContent = "Verify the retained snapshot and current graph selection.";
+    for (const name of ["metrics", "selection", "page"]) audit(name).textContent = "";
+    audit("diagnostics").replaceChildren();
+    audit("summary").replaceChildren();
+    audit("prev").disabled = audit("next").disabled = true;
+    audit("run").disabled = groupResult?.source_index?.state !== "indexed" || !groupResult?.analysis_snapshot;
+  }
+  async function verifyAudit(offset = 0) {
+    const group = groupResult, ctx = systemContext, selected = systemSelected;
+    if (!group?.analysis_snapshot || group.source_index?.state !== "indexed") return;
+    const serial = ++auditSerial;
+    const active = () => serial === auditSerial && groupResult === group && systemContext === ctx && systemSelected === selected;
+    const selection = ctx && selected ? {lens:ctx.lens,kind:selected.kind,id:selected.id} : null;
+    audit("status").textContent = "Verifying retained snapshot and indexed evidence…";
+    audit("run").disabled = audit("prev").disabled = audit("next").disabled = true;
+    for (const name of ["metrics", "selection", "page"]) audit(name).textContent = "";
+    audit("diagnostics").replaceChildren();
+    audit("summary").replaceChildren();
+    try {
+      const data = await jsonRequest("/api/source-index/group-query", {method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"audit",revision:group.analysis_revision,snapshot_id:group.analysis_snapshot.snapshot_id,
+          allow_historical:audit("historical").checked === true,selection,diagnostic_offset:offset,diagnostic_limit:pageSize})});
+      if (!active()) return;
+      if (data.schema !== "code-analyzer.snapshot-consistency@1" || data.analysis_revision !== group.analysis_revision ||
+          data.snapshot_id !== group.analysis_snapshot.snapshot_id || data.status?.revision !== group.analysis_revision ||
+          data.index_consistent !== true || !["current","partial","stale"].includes(data.status.state) ||
+          (data.status.state !== "current" && audit("historical").checked !== true) ||
+          (selection ? !data.selection || ["lens","kind","id"].some(k => data.selection[k] !== selection[k]) : data.selection !== null) ||
+          data.diagnostics?.offset !== offset || data.diagnostics?.limit !== pageSize || !Array.isArray(data.diagnostics?.items)) {
+        throw new Error("Mismatched snapshot or index audit response");
+      }
+      const lenses = [["system",group.system_graph],...Object.entries(group.graphs || {})].filter(([,entry])=>entry);
+      const expectedDiagnostics = group.files.reduce((n,row)=>n+(row.analysis?.snapshot?.provider_artifact?.diagnostics?.length || 0),0);
+      const metrics = data.metrics;
+      if (!metrics || Object.keys(metrics.graphs || {}).length !== lenses.length ||
+          lenses.some(([lens,entry]) => metrics.graphs[lens]?.nodes !== entry.graph_view.nodes.length ||
+            metrics.graphs[lens]?.edges !== entry.graph_view.edges.length) ||
+          Object.entries(group.counts).some(([key,count])=>(metrics.files?.[key] || 0) !== count) ||
+          metrics.relationship_count !== group.relationship_evidence?.records?.length ||
+          metrics.diagnostics?.total !== expectedDiagnostics || data.diagnostics.total !== expectedDiagnostics ||
+          (selection && (data.selection.record?.id !== selected.id || data.selection.mapping?.source_id !== ctx.evidence.get(selected.id)?.source_id ||
+            (ctx.lens !== "system" && (data.selection.indexed_record?.id !== selected.id || data.selection.indexed_record?.lens !== ctx.lens))))) {
+        throw new Error("Audit metrics or selected evidence differ from the displayed group");
+      }
+      // Navigation is bound to the retained group, never to a span supplied by a query response.
+      for (const d of data.diagnostics.items) {
+        const row = group.files.find(f => f.source_id === d.source_id && f.path === d.path && f.source_sha256 === d.source_sha256);
+        const raw = row?.analysis?.snapshot?.provider_artifact?.diagnostics?.[d.ordinal];
+        if (!row || row.status !== d.file_status || !Number.isInteger(d.ordinal) || !raw || raw.code !== d.diagnostic?.code || raw.message !== d.diagnostic?.message)
+          throw new Error("Diagnostic does not match retained source evidence");
+        const item = document.createElement("div");
+        const label = document.createElement("p");
+        label.textContent = `${row.path} · ${raw.severity || "unknown"} · ${raw.message}`;
+        item.appendChild(label);
+        if (row.status === "analyzed" && data.status.state === "current") {
+          const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Inspect retained diagnostic";
+          btn.addEventListener("click", () => {
+            if (active()) openGroupFile(group,row,null,{kind:"diagnostic",id:d.ordinal},true);
+          });
+          item.appendChild(btn);
+        }
+        audit("diagnostics").appendChild(item);
+      }
+      auditOffset = offset;
+      const total = data.diagnostics.total;
+      if (!Number.isInteger(total) || total < 0 || data.diagnostics.items.length !== Math.min(pageSize, Math.max(0,total-offset)))
+        throw new Error("Invalid diagnostic page coverage");
+      audit("page").textContent = total ? `${offset+1}–${offset+data.diagnostics.items.length} / ${total}` : "No parser diagnostics";
+      audit("prev").disabled = offset === 0;
+      audit("next").disabled = offset+pageSize >= total;
+      const counts = document.createElement("p");
+      counts.textContent = `${group.files.length} files · ${metrics.relationship_count} normalized relationship records · ${expectedDiagnostics} parser diagnostics`;
+      audit("summary").appendChild(counts);
+      const labels = {system:"File overview",ast_graph_view:"Detailed AST",source_sequence_view:"Source sequence",graph_view:"ATLAS candidates",control_flow_view:"Control flow"};
+      for (const [lens,entry] of lenses) {
+        const line = document.createElement("p");
+        line.textContent = `${labels[lens] || lens}: ${entry.graph_view.nodes.length} nodes · ${entry.graph_view.edges.length} edges`;
+        audit("summary").appendChild(line);
+      }
+      audit("metrics").textContent = JSON.stringify({metrics:data.metrics,checked_rows:data.checked_rows},null,2);
+      audit("selection").textContent = selection ? JSON.stringify(data.selection,null,2) : "No group graph record selected.";
+      audit("status").textContent = `Snapshot and index agree · ${data.status.state} evidence · ${data.snapshot_id}. ` +
+        (data.status.state === "current" ? "Source revisions checked sequentially." : "Historical or partial; not current repository evidence.");
+    } catch (error) {
+      if (!active()) return;
+      audit("diagnostics").replaceChildren();
+      audit("summary").replaceChildren();
+      audit("prev").disabled = audit("next").disabled = true;
+      for (const name of ["metrics", "selection", "page"]) audit(name).textContent = "";
+      audit("status").textContent = `Consistency verification failed: ${error.message}`;
+    } finally { if (active()) audit("run").disabled = false; }
+  }
+  audit("run").addEventListener("click", () => void verifyAudit());
+  audit("prev").addEventListener("click", () => void verifyAudit(Math.max(0,auditOffset-pageSize)));
+  audit("next").addEventListener("click", () => void verifyAudit(auditOffset+pageSize));
+  audit("historical").addEventListener("change",clearAudit);
+
   function clearSystemSelection() {
     systemSelected = null;
+    clearAudit();
     systemDetail.hidden = true;
     systemEvidence.textContent = "";
     systemActions.replaceChildren();
@@ -271,7 +375,7 @@
     try {
       displayAnalysis(row.analysis, row.path, row.language, selectedGeneration, lens);
       if (target) {
-        const available = target.kind === "node" ? records.nodes.has(target.id) : records.edges.has(target.id);
+        const available = target.kind === "node" ? records.nodes.has(target.id) : target.kind === "diagnostic" ? !!records.diagnostics[target.id] : records.edges.has(target.id);
         if (!available) throw new Error("Group record missing from retained source artifact");
         void selectRecord(target.kind, target.id);
       } else if (verify) void verifySelection(null, ++selectionSerial);
@@ -476,6 +580,9 @@
       clearAnalysis();
     }
     groupResult = null;
+    clearAudit();
+    auditPanel.hidden = true;
+    audit("historical").checked = false;
     clearTraversal();
     if (rel("historical")) rel("historical").checked = false;
     relationshipOffset = 0;
@@ -593,6 +700,8 @@
         throw new Error("Mismatched analysis snapshot identity");
       }
       groupResult = result;
+      auditPanel.hidden = !seal;
+      clearAudit();
       relationshipOffset = 0;
       renderRelationships();
       const {analyzed, failed, stale} = result.counts;

@@ -133,6 +133,10 @@ class CodeAnalyzer:
         """Retrieve exact retained group evidence, without re-running parsers."""
         return self._source_index().load_group_snapshot(revision, **options)
 
+    def audit_analysis_snapshot(self, revision: str, **options) -> dict:
+        """Verify the retained snapshot against its complete indexed evidence."""
+        return self._source_index().audit_group_snapshot(revision, **options)
+
     def group_index_status(self, revision: str) -> dict:
         return self._source_index().group_status(revision)
 

@@ -126,6 +126,52 @@ def _records(row):
     return syntax, candidates, details, edges, config, artifact.get('diagnostics', []), scopes, flow_nodes, flow_edges, flow_regions
 
 
+def _graph_node_rows(revision, lens, view, evidence, by_source, cross_outcomes):
+    for node in view['nodes']:
+        e = evidence[node['id']]
+        sid, local = e['source_id'], e['local_id']
+        syntax, candidates, details, _, _, _, scopes, flow_nodes, _, flow_regions = by_source[sid]
+        record = (candidates if lens == 'graph_view' else flow_nodes if lens == 'control_flow_view' else syntax).get(local)
+        if e['kind'] != 'file' and record is None:
+            raise SourceIndexError('Graph node lacks provider evidence')
+        span = (record or {}).get('navigation_span', (record or {}).get('span')) or {}
+        detail = details.get(local) if lens == 'graph_view' else None
+        scope_evidence = {} if not detail or 'scope_id' not in detail else {
+            'scope_record': scopes.get(detail['scope_id']),
+            'body_scope_record': scopes.get(detail.get('body_scope_id'))}
+        if lens == 'control_flow_view' and record is not None:
+            scope_evidence = {'control_region': flow_regions.get(record['region_id']),
+                              'syntax_anchor': syntax.get(record.get('syntax_id'))}
+        outcome = cross_outcomes.get((sid, local)) if lens == 'graph_view' else None
+        yield (revision, lens, node['id'], sid, local, node['kind'], (record or {}).get('name') or node['label'],
+               span.get('start', {}).get('line'), span.get('end', {}).get('line'),
+               _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail, **scope_evidence,
+                      **({'cross_file_resolution': outcome} if outcome is not None else {})}))
+
+def _graph_edge_rows(revision, lens, view, evidence, by_source):
+    for edge in view['edges']:
+        e = evidence[edge['id']]
+        sid, local = e['source_id'], e['local_id']
+        raw = by_source[sid][3].get(local) if lens == 'graph_view' and e['kind'] == 'edge' else None
+        if lens == 'control_flow_view' and e['kind'] == 'edge':
+            raw = by_source[sid][8].get(local)
+            if (raw is None or edge['kind'] != 'control_' + raw['kind']
+                    or edge['source'] != _local_identity(sid, 'control-flow', 'node', raw['source'])
+                    or edge['target'] != _local_identity(sid, 'control-flow', 'node', raw['target'])):
+                raise SourceIndexError('Invalid control flow edge evidence')
+        if e['kind'] == 'cross_file_edge':
+            raw = e['cross_file_record']
+            ref, target = raw['reference'], raw['target']
+            if (lens != 'graph_view' or edge['kind'] != 'candidate_cross_file_reference'
+                    or sid != ref['source_id'] or sid == target['source_id']
+                    or edge['source'] != _local_identity(sid, 'candidate', 'node', ref['local_id'])
+                    or edge['target'] != _local_identity(target['source_id'], 'candidate', 'node', target['local_id'])
+                    or edge.get('traceable') is not False):
+                raise SourceIndexError('Invalid cross-file evidence endpoints')
+        yield (revision, lens, edge['id'], sid, local, edge['kind'], edge['source'], edge['target'],
+               _json({'mapping': e, 'provider_record': raw, 'label': edge.get('label'),
+                      'traceable': edge.get('traceable', False)}))
+
 def record_group(index, group):
     if group.get('schema') != SCHEMA or group.get('repository_id') != _digest(str(index.root)):
         raise SourceIndexError('Group belongs to a different repository or schema')
@@ -193,52 +239,10 @@ def record_group(index, group):
             evidence = {record['id']: record for record in entry['evidence']}
             if len(evidence) != len(entry['evidence']) or len(evidence) != len(view['nodes']) + len(view['edges']):
                 raise SourceIndexError('Graph evidence inventory differs from graph')
-            def nodes():
-                for node in view['nodes']:
-                    e = evidence[node['id']]
-                    sid, local = e['source_id'], e['local_id']
-                    syntax, candidates, details, _, _, _, scopes, flow_nodes, _, flow_regions = by_source[sid]
-                    record = (candidates if lens == 'graph_view' else flow_nodes if lens == 'control_flow_view' else syntax).get(local)
-                    if e['kind'] != 'file' and record is None:
-                        raise SourceIndexError('Graph node lacks provider evidence')
-                    span = (record or {}).get('navigation_span', (record or {}).get('span')) or {}
-                    detail = details.get(local) if lens == 'graph_view' else None
-                    scope_evidence = {} if not detail or 'scope_id' not in detail else {
-                        'scope_record': scopes.get(detail['scope_id']),
-                        'body_scope_record': scopes.get(detail.get('body_scope_id'))}
-                    if lens == 'control_flow_view' and record is not None:
-                        scope_evidence = {'control_region': flow_regions.get(record['region_id']),
-                                          'syntax_anchor': syntax.get(record.get('syntax_id'))}
-                    outcome = cross_outcomes.get((sid, local)) if lens == 'graph_view' else None
-                    yield (revision, lens, node['id'], sid, local, node['kind'], (record or {}).get('name') or node['label'],
-                           span.get('start', {}).get('line'), span.get('end', {}).get('line'),
-                           _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail, **scope_evidence,
-                                  **({'cross_file_resolution': outcome} if outcome is not None else {})}))
-            conn.executemany('INSERT INTO provider_nodes VALUES (?,?,?,?,?,?,?,?,?,?)', nodes())
-            def edges():
-                for edge in view['edges']:
-                    e = evidence[edge['id']]
-                    sid, local = e['source_id'], e['local_id']
-                    raw = by_source[sid][3].get(local) if lens == 'graph_view' and e['kind'] == 'edge' else None
-                    if lens == 'control_flow_view' and e['kind'] == 'edge':
-                        raw = by_source[sid][8].get(local)
-                        if (raw is None or edge['kind'] != 'control_' + raw['kind']
-                                or edge['source'] != _local_identity(sid, 'control-flow', 'node', raw['source'])
-                                or edge['target'] != _local_identity(sid, 'control-flow', 'node', raw['target'])):
-                            raise SourceIndexError('Invalid control flow edge evidence')
-                    if e['kind'] == 'cross_file_edge':
-                        raw = e['cross_file_record']
-                        ref, target = raw['reference'], raw['target']
-                        if (lens != 'graph_view' or edge['kind'] != 'candidate_cross_file_reference'
-                                or sid != ref['source_id'] or sid == target['source_id']
-                                or edge['source'] != _local_identity(sid, 'candidate', 'node', ref['local_id'])
-                                or edge['target'] != _local_identity(target['source_id'], 'candidate', 'node', target['local_id'])
-                                or edge.get('traceable') is not False):
-                            raise SourceIndexError('Invalid cross-file evidence endpoints')
-                    yield (revision, lens, edge['id'], sid, local, edge['kind'], edge['source'], edge['target'],
-                           _json({'mapping': e, 'provider_record': raw, 'label': edge.get('label'),
-                                  'traceable': edge.get('traceable', False)}))
-            conn.executemany('INSERT INTO provider_edges VALUES (?,?,?,?,?,?,?,?,?)', edges())
+            conn.executemany('INSERT INTO provider_nodes VALUES (?,?,?,?,?,?,?,?,?,?)',
+                             _graph_node_rows(revision, lens, view, evidence, by_source, cross_outcomes))
+            conn.executemany('INSERT INTO provider_edges VALUES (?,?,?,?,?,?,?,?,?)',
+                             _graph_edge_rows(revision, lens, view, evidence, by_source))
             node_count += len(view['nodes']); edge_count += len(view['edges'])
         def relationship_rows():
             for record in relationships['records']:
@@ -309,57 +313,62 @@ def load_group_snapshot(index, revision, *, allow_historical=False, include_grou
     if type(allow_historical) is not bool or type(include_group) is not bool:
         raise ValueError('Snapshot flags must be boolean')
     with index._read() as conn:
-        row = _get_revision(index, conn, revision)
-        status = _status(index, conn, row)
-        if status['state'] != 'current' and not allow_historical:
-            raise SourceIndexError(f"Group revision is {status['state']}; explicitly request historical evidence")
-        if not _has_snapshots(conn):
-            raise SourceIndexError('Revision predates retained snapshots; rerun group analysis')
-        stored = conn.execute('SELECT snapshot_id,manifest_json FROM provider_snapshots WHERE revision=?', (revision,)).fetchone()
-        if stored is None:
-            raise SourceIndexError('Revision predates retained snapshots; rerun group analysis')
-        try:
-            snapshot = json.loads(stored['manifest_json'])
-            if (snapshot['snapshot_id'] != stored['snapshot_id'] or snapshot['analysis_revision'] != revision
-                    or snapshot['repository_id'] != row['repository_id']):
-                raise ValueError('Snapshot identity mismatch')
-            expected = {(part['kind'], part['key']): part['sha256'] for part in snapshot['parts']}
-            if len(expected) != len(snapshot['parts']):
-                raise ValueError('Duplicate snapshot part')
-            group, files = {}, {}
-            for part in conn.execute('SELECT kind,part_key,content_json FROM provider_snapshot_parts WHERE revision=?', (revision,)):
-                kind, key = part['kind'], part['part_key']
-                value = json.loads(part['content_json'])
-                if expected.pop((kind, key), None) != content_digest(value):
-                    raise ValueError('Snapshot part digest mismatch')
-                if kind == 'section':
-                    group[key] = value
-                elif kind == 'file':
-                    files[int(key)] = value
-                else:
-                    raise ValueError('Unknown snapshot part')
-            if expected or set(files) != set(range(len(files))):
-                raise ValueError('Incomplete snapshot parts')
-            group['files'] = [files[i] for i in range(len(files))]
-            group['analysis_snapshot'] = snapshot
-            validate_analysis_snapshot(group)
-            if (group['manifest'] != json.loads(row['manifest_json']) or
-                    group['scan_options'] != json.loads(row['scan_options_json']) or
-                    group['counts'] != json.loads(row['counts_json']) or
-                    group['complete'] != bool(row['complete']) or
-                    group['membership_current'] != bool(row['membership_current'])):
-                raise ValueError('Snapshot metadata differs from index')
-            indexed_files = {file['source_id']: tuple(file) for file in conn.execute(
-                'SELECT source_id,path,language,provider_id,source_sha256,status,error FROM provider_files WHERE revision=?',
-                (revision,))}
-            keys = ('source_id','path','language','provider_id','source_sha256','status','error')
-            if indexed_files != {file['source_id']: tuple(file.get(key) for key in keys) for file in group['files']}:
-                raise ValueError('Snapshot source inventory differs from index')
-        except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
-            raise SourceIndexError(f'Invalid retained snapshot: {exc}') from exc
-        return {'schema': 'code-analyzer.retained-snapshot@1', 'analysis_snapshot': snapshot,
-                'status': status, 'integrity_verified': True,
-                **({'group': group} if include_group else {})}
+        return _load_snapshot(index, conn, revision, allow_historical=allow_historical,
+                              include_group=include_group)
+
+
+def _load_snapshot(index, conn, revision, *, allow_historical, include_group=True):
+    row = _get_revision(index, conn, revision)
+    status = _status(index, conn, row)
+    if status['state'] != 'current' and not allow_historical:
+        raise SourceIndexError(f"Group revision is {status['state']}; explicitly request historical evidence")
+    if not _has_snapshots(conn):
+        raise SourceIndexError('Revision predates retained snapshots; rerun group analysis')
+    stored = conn.execute('SELECT snapshot_id,manifest_json FROM provider_snapshots WHERE revision=?', (revision,)).fetchone()
+    if stored is None:
+        raise SourceIndexError('Revision predates retained snapshots; rerun group analysis')
+    try:
+        snapshot = json.loads(stored['manifest_json'])
+        if (snapshot['snapshot_id'] != stored['snapshot_id'] or snapshot['analysis_revision'] != revision
+                or snapshot['repository_id'] != row['repository_id']):
+            raise ValueError('Snapshot identity mismatch')
+        expected = {(part['kind'], part['key']): part['sha256'] for part in snapshot['parts']}
+        if len(expected) != len(snapshot['parts']):
+            raise ValueError('Duplicate snapshot part')
+        group, files = {}, {}
+        for part in conn.execute('SELECT kind,part_key,content_json FROM provider_snapshot_parts WHERE revision=?', (revision,)):
+            kind, key = part['kind'], part['part_key']
+            value = json.loads(part['content_json'])
+            if expected.pop((kind, key), None) != content_digest(value):
+                raise ValueError('Snapshot part digest mismatch')
+            if kind == 'section':
+                group[key] = value
+            elif kind == 'file':
+                files[int(key)] = value
+            else:
+                raise ValueError('Unknown snapshot part')
+        if expected or set(files) != set(range(len(files))):
+            raise ValueError('Incomplete snapshot parts')
+        group['files'] = [files[i] for i in range(len(files))]
+        group['analysis_snapshot'] = snapshot
+        validate_analysis_snapshot(group)
+        if (group['manifest'] != json.loads(row['manifest_json']) or
+                group['scan_options'] != json.loads(row['scan_options_json']) or
+                group['counts'] != json.loads(row['counts_json']) or
+                group['complete'] != bool(row['complete']) or
+                group['membership_current'] != bool(row['membership_current'])):
+            raise ValueError('Snapshot metadata differs from index')
+        indexed_files = {file['source_id']: tuple(file) for file in conn.execute(
+            'SELECT source_id,path,language,provider_id,source_sha256,status,error FROM provider_files WHERE revision=?',
+            (revision,))}
+        keys = ('source_id','path','language','provider_id','source_sha256','status','error')
+        if indexed_files != {file['source_id']: tuple(file.get(key) for key in keys) for file in group['files']}:
+            raise ValueError('Snapshot source inventory differs from index')
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
+        raise SourceIndexError(f'Invalid retained snapshot: {exc}') from exc
+    return {'schema': 'code-analyzer.retained-snapshot@1', 'analysis_snapshot': snapshot,
+            'status': status, 'integrity_verified': True,
+            **({'group': group} if include_group else {})}
 
 
 def _unpack(row):
@@ -527,3 +536,116 @@ def traverse_relationships(index, revision, *, level='file', operation='neighbor
         return {**result, 'analysis_revision': revision, 'status': freshness,
                 'scope_coverage': metadata['scope_coverage'],
                 'filters': {'kind': kind, 'status': status, 'facet': facet, 'language': language, 'basis': basis}}
+
+
+def audit_group_snapshot(index, revision, *, snapshot_id, allow_historical=False,
+                         selection=None, diagnostic_limit=100, diagnostic_offset=0):
+    """Read-only, exact comparison of retained evidence and its materialized index.
+
+    All comparisons share a SQLite read transaction. Live-source freshness is
+    checked sequentially by the snapshot loader, not a filesystem lock.
+    """
+    from collections import Counter
+    from itertools import chain
+
+    revision = _revision(revision)
+    _revision(snapshot_id)
+    if type(allow_historical) is not bool:
+        raise ValueError('Historical flag must be boolean')
+    diagnostic_limit, diagnostic_offset = _page(diagnostic_limit, diagnostic_offset)
+    if selection is not None and (not isinstance(selection, dict) or
+            set(selection) != {'lens', 'kind', 'id'} or
+            not all(isinstance(v, str) for v in selection.values()) or
+            selection['kind'] not in ('node', 'edge')):
+        raise ValueError('Invalid graph selection')
+    with index._read() as conn:
+        loaded = _load_snapshot(index, conn, revision, allow_historical=allow_historical)
+        group = loaded['group']
+        if loaded['analysis_snapshot']['snapshot_id'] != snapshot_id:
+            raise SourceIndexError('Requested snapshot identity differs from retained revision')
+        files = group['files']
+        records = group['relationship_evidence']['records']
+        by_source = {row['source_id']: _records(row) for row in files}
+        cross = group.get('cross_file_candidates')
+        outcomes = {} if cross is None else {
+            (r['reference']['source_id'], r['reference']['local_id']): r for r in cross['references']}
+        graphs = [(lens, entry['graph_view'], {e['id']: e for e in entry['evidence']})
+                  for lens, entry in group['graphs'].items()]
+        checked = {}
+
+        def compare(table, expected):
+            # Compare actual full rows, not just counts or IDs. A table at a
+            # time keeps the extra working set bounded by the largest table.
+            remaining = Counter(expected)
+            total = sum(remaining.values())
+            for actual in conn.execute(f'SELECT * FROM {table} WHERE revision=?', (revision,)):
+                key = tuple(actual)
+                if remaining[key] <= 0:
+                    raise SourceIndexError(f'Snapshot/index mismatch: {table} contains unexpected or changed evidence')
+                remaining[key] -= 1
+                if not remaining[key]:
+                    del remaining[key]
+            if remaining:
+                raise SourceIndexError(f'Snapshot/index mismatch: {table} is missing evidence')
+            checked[table] = total
+
+        compare('provider_files', ((revision, row['source_id'], row['path'], row['language'], row['provider_id'],
+                row.get('source_sha256'), row['status'], row.get('error'), _json(by_source[row['source_id']][4]),
+                _json(by_source[row['source_id']][5])) for row in files))
+        compare('provider_nodes', chain.from_iterable(_graph_node_rows(revision, lens, view, evidence, by_source, outcomes)
+                for lens, view, evidence in graphs))
+        compare('provider_edges', chain.from_iterable(_graph_edge_rows(revision, lens, view, evidence, by_source)
+                for lens, view, evidence in graphs))
+        compare('provider_relationships', ((revision, r['id'], r['source']['source_id'], r['source']['lens'],
+                r['source']['graph_node_id'], r['kind'], r['status'], _json(r)) for r in records))
+        compare('provider_relationship_targets', ((revision, r['id'], i, ep['source_id'], ep['lens'], ep['graph_node_id'])
+                for r in records for i, ep in enumerate(r['targets'])))
+        compare('provider_relationship_facets', ((revision, r['id'], facet) for r in records for facet in set(r['facets'])))
+        # The file-pair overview is derived rather than independently indexed.
+        # Reconstruct it to ensure its links match the verified detailed lens.
+        from .group_graph_presentation import system_graph_view
+        if group['system_graph'] != system_graph_view(files, group['graphs'], revision,
+                                                     complete=group['complete'], candidates=cross):
+            raise SourceIndexError('Snapshot system graph differs from detailed evidence')
+        metadata = _get_revision(index, conn, revision)
+        configuration = {'dialect': group.get('dialect'), 'relationship_traversal_index': 1,
+                         'relationship_evidence': {k: v for k, v in group['relationship_evidence'].items() if k != 'records'}}
+        if cross is not None:
+            configuration.update(cross_file_policy=cross['policy'], cross_file_summary=cross['summary'],
+                                 cross_file_coverage=cross['coverage'])
+        if json.loads(metadata['configuration_json']) != configuration:
+            raise SourceIndexError('Snapshot/index mismatch: revision configuration')
+        metrics = {'files': dict(Counter(row['status'] for row in files)), 'graphs': {},
+                   'relationships': dict(Counter(r['kind'] for r in records)), 'relationship_count': len(records)}
+        for lens, entry in [('system', group['system_graph']), *group['graphs'].items()]:
+            view = entry['graph_view']
+            metrics['graphs'][lens] = {'nodes': len(view['nodes']), 'edges': len(view['edges']),
+                                      'node_kinds': dict(Counter(n['kind'] for n in view['nodes'])),
+                                      'edge_kinds': dict(Counter(e['kind'] for e in view['edges']))}
+        diagnostics = []
+        for row in files:
+            for ordinal, detail in enumerate(by_source[row['source_id']][5]):
+                diagnostics.append({'source_id': row['source_id'], 'path': row['path'], 'source_sha256': row.get('source_sha256'),
+                    'file_status': row['status'], 'ordinal': ordinal, 'diagnostic': detail})
+        metrics['diagnostics'] = {'total': len(diagnostics), 'severity': dict(Counter(d['diagnostic'].get('severity', 'unknown') for d in diagnostics))}
+        selected = None
+        if selection is not None:
+            lens, kind, ident = selection['lens'], selection['kind'], selection['id']
+            entry = group['system_graph'] if lens == 'system' else group['graphs'].get(lens)
+            if entry is None:
+                raise ValueError('Unknown snapshot graph lens')
+            record = next((r for r in entry['graph_view'][kind + 's'] if r['id'] == ident), None)
+            mapping = next((r for r in entry['evidence'] if r['id'] == ident), None)
+            if record is None or mapping is None:
+                raise ValueError('Selection is absent from snapshot graph')
+            indexed = None
+            if lens != 'system':
+                indexed = _unpack(conn.execute(f'SELECT * FROM provider_{kind}s WHERE revision=? AND lens=? AND id=?',
+                                               (revision, lens, ident)).fetchone())
+            selected = {**selection, 'record': record, 'mapping': mapping, 'indexed_record': indexed,
+                        'index_basis': 'derived_file_overview' if lens == 'system' else 'exact_index_record'}
+        return {'schema': 'code-analyzer.snapshot-consistency@1', 'analysis_revision': revision,
+                'snapshot_id': snapshot_id, 'status': loaded['status'], 'index_consistent': True,
+                'checked_rows': checked, 'metrics': metrics, 'selection': selected,
+                'diagnostics': {'total': len(diagnostics), 'limit': diagnostic_limit, 'offset': diagnostic_offset,
+                                'items': diagnostics[diagnostic_offset:diagnostic_offset + diagnostic_limit]}}

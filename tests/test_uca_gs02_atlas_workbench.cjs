@@ -915,3 +915,55 @@ test('group snapshot identity and persistence status cannot disagree',async()=>{
   assert.match(h.el('group-status').textContent,/Snapshot seal · retained locally/);
   assert.equal(h.el('group-files').children.length,1);
 });
+
+test('snapshot audit binds metrics and diagnostic navigation to the exact selected graph record',async()=>{
+  const {spawnSync}=require('node:child_process');
+  const run=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile
+from pathlib import Path
+from code_analyzer.group_analysis import analyze_and_index_group
+from code_analyzer.source_index import SourceIndex
+from code_analyzer.language_providers.inventory import resolve_source_scope
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); (root/'bad.py').write_text('def invalid('); (root/'good.py').write_text('f()\n')
+    m=resolve_source_scope(root,{'mode':'repository','language':'python'})
+    idx=SourceIndex(root); g=analyze_and_index_group(idx,{'scope':m['scope'],'selection_id':m['selection_id']})
+    lens='ast_graph_view'; node=g['graphs'][lens]['graph_view']['nodes'][-1]
+    selected={'lens':lens,'kind':'node','id':node['id']}
+    a=idx.audit_group_snapshot(g['analysis_revision'],snapshot_id=g['analysis_snapshot']['snapshot_id'],selection=selected)
+    print(json.dumps({'group':g,'audit':a}))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);const {group,audit}=JSON.parse(run.stdout),h=await harness();await loadSystem(h,group);
+  h.loads[0].resolve(h.api);await flush();
+  h.el('system-mode').value='ast_graph_view';h.el('system-mode').fire('change');await flush();h.loads[1].resolve(h.api);await flush();
+  const view=group.graphs.ast_graph_view.graph_view;
+  h.mounts[1].options.onSelect(graphEvent(view,'node',audit.selection.id));await flush();
+  h.el('audit-run').fire('click');await flush();const req=h.requests[2];
+  assert.equal(req.action,'audit');assert.equal(req.snapshot_id,group.analysis_snapshot.snapshot_id);
+  assert.deepEqual(req.selection,{lens:'ast_graph_view',kind:'node',id:audit.selection.id});
+  req.resolve(response(audit));await flush();assert.match(h.el('audit-status').textContent,/agree · current/);
+  assert.equal(JSON.parse(h.el('audit-metrics').textContent).metrics.diagnostics.total,1);
+  assert.equal(JSON.parse(h.el('audit-selection').textContent).indexed_record.id,audit.selection.id);
+  const diagnostic=h.el('audit-diagnostics').children[0].children[1];diagnostic.fire('click');await flush();
+  assert.equal(h.verifications.at(-1).path,'bad.py');await h.verified(h.verifications.length-1);
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).diagnostic.code,'PYTHON_SYNTAX_ERROR');
+  h.el('audit-run').fire('click');await flush();const old=h.requests[3];
+  h.el('system-mode').value='system';h.el('system-mode').fire('change');await flush();old.resolve(response(audit));await flush();
+  assert.equal(h.el('audit-metrics').textContent,'');diagnostic.fire('click');await flush();assert.equal(h.el('audit-diagnostics').children.length,0);
+});
+
+test('audit rejects mismatched snapshot identities and historical status without explicit permission',async()=>{
+  const group=systemFixture('atlas');group.source_index={state:'indexed',snapshot_id:group.analysis_snapshot.snapshot_id};
+  const h=await harness();await loadSystem(h,group);h.el('audit-run').fire('click');await flush();
+  const payload={schema:'code-analyzer.snapshot-consistency@1',analysis_revision:group.analysis_revision,
+    snapshot_id:'wrong',status:{revision:group.analysis_revision,state:'current'},index_consistent:true,selection:null,
+    diagnostics:{total:0,offset:0,limit:100,items:[]},metrics:{files:group.counts,
+      graphs:Object.fromEntries([["system",group.system_graph],...Object.entries(group.graphs)].map(([lens,e])=>[lens,{nodes:e.graph_view.nodes.length,edges:e.graph_view.edges.length}])),
+      relationship_count:group.relationship_evidence.records.length,diagnostics:{total:0}},checked_rows:{}};
+  h.requests[2].resolve(response(payload));await flush();assert.match(h.el('audit-status').textContent,/failed/);
+  h.el('audit-run').fire('click');await flush();payload.snapshot_id=group.analysis_snapshot.snapshot_id;payload.status.state='stale';
+  h.requests[3].resolve(response(payload));await flush();assert.match(h.el('audit-status').textContent,/failed/);
+  h.el('audit-historical').checked=true;h.el('audit-historical').fire('change');h.el('audit-run').fire('click');await flush();
+  assert.equal(h.requests[4].allow_historical,true);h.requests[4].resolve(response(payload));await flush();
+  assert.match(h.el('audit-status').textContent,/Historical or partial/);
+});
