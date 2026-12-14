@@ -192,3 +192,48 @@ test('explicit dialect selection invalidates an in-flight result and sends setti
   assert.equal(h.mounts[0].destroyed,true); await h.run();
   assert.equal(h.requests.length,2); assert.match(h.el('analysis-status').textContent,/JSON object/);
 });
+
+test('actual detailed syntax graph and table switch together, with verified token and block evidence', {skip:!fs.existsSync(sharedPath)}, async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const python=spawnSync(process.env.PYTHON||'python',['-c',`
+import json,tempfile
+from pathlib import Path
+from code_analyzer.atlas_graph_presentation import atlas_graph_view
+from code_analyzer.syntax_tree_presentation import syntax_tree_graph_view
+from code_analyzer.language_providers.navigation import build_navigation_snapshot
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); text='BEGIN A$\\r\\nMEASURE (X)$\\nEND$'
+    (root/'a.as').write_bytes(text.encode())
+    snapshot=build_navigation_snapshot('a.as',root,include_provider_artifact=True)
+    graph=atlas_graph_view(snapshot)
+    tree=syntax_tree_graph_view(snapshot['provider_artifact']['structural_ast'],relative_path='a.as',source_revision=graph['source_revision'])
+    print(json.dumps(dict(snapshot=snapshot,graph_view=graph,ast_graph_view=tree,source_view=dict(relative_path='a.as',source_sha256=snapshot['source_sha256'],encoding='utf-8',text=text))))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(python.status,0,python.stderr);const data=JSON.parse(python.stdout);
+  const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as',data);
+  let real;const loader={mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}};
+  h.loads[0].resolve(loader);await flush();h.flushFrames();
+  assert.equal(h.el('graph-mode').disabled,false);assert.equal(real.viewer.coverage.rendered_nodes,4);
+  rowClick(h,0); // outstanding verification from the candidate graph
+  h.el('graph-mode').value='syntax';h.el('graph-mode').fire('change');
+  h.loads[1].resolve(loader);await flush();h.flushFrames();
+  await h.verified(0);assert.equal(h.el('source-excerpt').hidden,true);
+  const tree=data.snapshot.provider_artifact.structural_ast;
+  assert.equal(real.viewer.coverage.rendered_nodes,tree.nodes.length);
+  assert.equal(h.el('node-list').children[0].children[1].children.length,tree.nodes.length);
+  const token=tree.nodes.find(n=>n.kind==='token'&&n.name==='X');const index=tree.nodes.indexOf(token);
+  rowClick(h,index);await h.verified(1);h.flushFrames();
+  assert.equal(real.viewer.selection.id,token.id);assert.equal(h.el('source-excerpt').textContent,'X');
+  const block=tree.nodes.find(n=>n.kind==='block_candidate');
+  real.viewer.select('node',block.id);await h.verified(2);h.flushFrames();
+  assert.equal(row(h,tree.nodes.indexOf(block)).attrs['aria-selected'],'true');
+  assert.equal(h.el('source-excerpt').textContent,'BEGIN A$\nMEASURE (X)$\nEND$');
+  const edge=data.ast_graph_view.edges.find(e=>e.target===token.id);
+  real.viewer.select('edge',edge.id);await h.verified(3);h.flushFrames();
+  h.el('edge-endpoints').children[1].fire('click');await h.verified(4);
+  assert.equal(h.el('source-excerpt').textContent,'X');
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.relationship,'structural_contains');
+  h.el('graph-mode').value='candidate';h.el('graph-mode').fire('change');h.loads[2].resolve(loader);await flush();h.flushFrames();
+  assert.equal(real.viewer.coverage.rendered_nodes,4);assert.equal(h.el('source-excerpt').hidden,true);
+});

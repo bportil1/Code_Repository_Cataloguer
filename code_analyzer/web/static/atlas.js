@@ -20,6 +20,7 @@
   const next = byId("atlas-next");
   const pageLabel = byId("atlas-page-label");
   const graphHost = byId("atlas-graph-host");
+  const graphMode = byId("atlas-graph-mode");
   const graphStatus = byId("atlas-graph-status");
   const graphRetry = byId("atlas-graph-retry");
   const graphDetail = byId("atlas-graph-detail");
@@ -43,6 +44,9 @@
   let generation = 0;
   let snapshot = null;
   let graphView = null;
+  let candidateView = null;
+  let syntaxView = null;
+  let tableItems = [];
   let graphWorkbench = null;
   let graphAttempt = 0;
   const pageSize = 100;
@@ -84,7 +88,10 @@
     sourceMatches.replaceChildren();
     sourceStatus.textContent = "Analyze a file to inspect its source.";
     snapshot = null;
-    graphView = null;
+    graphView = candidateView = syntaxView = null;
+    tableItems = [];
+    graphMode.value = "candidate";
+    graphMode.disabled = true;
     clearGraph();
     nodeList.replaceChildren();
     nodeDetail.replaceChildren();
@@ -99,7 +106,7 @@
     const attempt = graphAttempt;
     const active = () => current === generation && attempt === graphAttempt &&
       snapshot === data && graphView === view && selectedPath === data.relative_path;
-    const owner = data.provider_artifact?.graph;
+    const owner = graphMode.value === "syntax" ? data.provider_artifact?.structural_ast : data.provider_artifact?.graph;
     if (!view || !owner) {
       graphStatus.textContent = "Graph projection unavailable in this analysis response. The structural table remains available.";
       return;
@@ -133,7 +140,7 @@
         if (selection.kind !== "diagnostic") graphWorkbench.viewer.select(selection.kind, selection.id, {emitSelection:false});
         renderEvidence();
       }
-      graphStatus.textContent = `${view.nodes.length} nodes · ${view.edges.length} relationships · full supplied single-file graph. Candidate evidence only; not execution flow.`;
+      graphStatus.textContent = `${view.nodes.length} nodes · ${view.edges.length} relationships · full supplied single-file graph. ${graphMode.value === "syntax" ? "Structural containment only" : "Candidate evidence only"}; not execution flow.`;
     } catch (error) {
       if (!active()) return;
       clearGraph();
@@ -217,10 +224,21 @@
     sourceText.hidden = false;
     sourceLocate.disabled = sourceVerify.disabled = false;
     sourceStatus.textContent = `Analyzed snapshot · ${view.encoding} · ${view.relative_path}. Select a record or locate a source selection.`;
+    prepareRecords();
+  }
+
+  function prepareRecords() {
     const artifact = snapshot.provider_artifact;
+    const syntax = graphMode.value === "syntax" && syntaxView && artifact.structural_ast;
+    const activeNodes = syntax ? artifact.structural_ast.nodes : artifact.graph.nodes;
+    const activeEdges = syntax ? syntaxView.edges.map(e => ({...e, relationship: e.kind,
+      evidence: "parent-linked syntax hierarchy; not execution flow"})) : artifact.graph.edges;
+    tableItems = syntax ? activeNodes.map(n => ({id:n.id, name:n.name, kind:n.kind,
+      start_line:n.span.start.line, end_line:n.span.end.line, parent_id:n.parent_id,
+      confidence:n.status})) : snapshot.items;
     records = {
-      nodes: new Map(artifact.graph.nodes.map(n => [n.id, n])),
-      edges: new Map(artifact.graph.edges.map(e => [e.id, e])),
+      nodes: new Map(activeNodes.map(n => [n.id, n])),
+      edges: new Map(activeEdges.map(e => [e.id, e])),
       statements: new Map(artifact.statements.map(n => [n.id, n])),
       diagnostics: artifact.diagnostics || [],
     };
@@ -312,7 +330,7 @@
       nodeDetail.appendChild(summary);
     }
     // Reveal selected row if the existing text filter hides it.
-    if (nodeId && !rows.has(nodeId) && nodeFilter.value && snapshot.items.some(item => item.id === nodeId)) {
+    if (nodeId && !rows.has(nodeId) && nodeFilter.value && tableItems.some(item => item.id === nodeId)) {
       nodeFilter.value = "";
       showNodes();
     }
@@ -402,13 +420,13 @@
     rows.clear();
     if (!data) return;
     const term = nodeFilter.value.trim().toLowerCase();
-    const entries = (data.items || []).filter(node =>
-      !term || [node.name, node.kind, node.start_line, node.end_line].join(" ").toLowerCase().includes(term));
+    const entries = tableItems.filter(node =>
+      !term || [node.name, node.kind, node.start_line, node.end_line, node.parent_id].join(" ").toLowerCase().includes(term));
     const table = document.createElement("table");
     table.className = "atlas-node-table";
     const head = document.createElement("thead");
     const heading = document.createElement("tr");
-    for (const col of ["Line(s)", "Kind", "Name", "Confidence"]) {
+    for (const col of ["Line(s)", "Kind", "Name", graphMode.value === "syntax" ? "Status" : "Confidence", ...(graphMode.value === "syntax" ? ["ID", "Parent"] : [])]) {
       const th = document.createElement("th");
       th.textContent = col;
       heading.appendChild(th);
@@ -430,7 +448,7 @@
       rows.set(node.id, row);
       linkCell.appendChild(link);
       row.appendChild(linkCell);
-      for (const value of [node.kind, node.name, node.confidence]) {
+      for (const value of [node.kind, node.name, node.confidence, ...(graphMode.value === "syntax" ? [node.id, node.parent_id || "—"] : [])]) {
         const cell = document.createElement("td");
         cell.textContent = String(value ?? "");
         row.appendChild(cell);
@@ -484,7 +502,10 @@
         throw new Error("Provider returned a mismatched source");
       }
       snapshot = data.snapshot;
-      graphView = data.graph_view;
+      candidateView = data.graph_view;
+      syntaxView = data.ast_graph_view;
+      graphView = candidateView;
+      graphMode.disabled = !syntaxView || !snapshot.provider_artifact?.structural_ast;
       prepareSource(data);
       const summary = document.createElement("div");
       summary.className = "atlas-overview-list";
@@ -500,6 +521,13 @@
         addLine(summary, "Operation candidates", coverage.operation_candidate_count);
         coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
         coveragePanel.hidden = false;
+      }
+      if (artifact?.structural_ast) {
+        const stats = artifact.structural_ast.summary;
+        addLine(summary, "Detailed AST nodes", stats.node_count);
+        addLine(summary, "Paired block candidates", stats.complete_block_candidates);
+        addLine(summary, "Unclosed block candidates", stats.incomplete_block_candidates);
+        addLine(summary, "Unpaired closing statements", stats.unpaired_closing_statements);
       }
       addLine(summary, "Grammar verified", "No");
       addLine(summary, "Hardware semantics verified", "No");
@@ -537,6 +565,14 @@
   dialectProfile.addEventListener("change", dialectChanged);
   dialectOptions.addEventListener("input", dialectChanged);
   nodeFilter.addEventListener("input", showNodes);
+  graphMode.addEventListener("change", () => {
+    if (!snapshot || !syntaxView || !snapshot.provider_artifact?.structural_ast) return;
+    clearSelection();
+    graphView = graphMode.value === "syntax" ? syntaxView : candidateView;
+    prepareRecords();
+    showNodes();
+    void showGraph(snapshot, graphView, generation);
+  });
   sourceLocate.addEventListener("click", locateSource);
   sourceVerify.addEventListener("click", () => void verifySelection(selection?.span, ++selectionSerial));
   graphRetry.addEventListener("click", () => {

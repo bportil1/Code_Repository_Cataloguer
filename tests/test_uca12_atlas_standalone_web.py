@@ -93,6 +93,14 @@ def test_atlas_route_handlers_execute_with_active_repository_without_flask(tmp_p
     assert len(artifact["graph"]["edges"]) == 3
     assert ok["graph_view"]["display"]["coverage"] == {"scope": "exhaustive", "total_nodes": 4, "total_edges": 3}
     assert [e["id"] for e in ok["graph_view"]["edges"]] == [e["id"] for e in artifact["graph"]["edges"]]
+    assert ok["ast_graph_view"]["source_revision"] == ok["graph_view"]["source_revision"]
+    assert [n["id"] for n in ok["ast_graph_view"]["nodes"]] == [n["id"] for n in artifact["structural_ast"]["nodes"]]
+    (tmp_path / "sample.as").write_text("BEGIN X$IF Y$END IF$END$")
+    fake_request.get_json = lambda **kwargs: {"path": "sample.as", "dialect": {"block_rules": [
+        {"opener": "BEGIN", "closer": "END"}, {"opener": "IF", "closer": "END IF"}]}}
+    nested = routes[("POST", "/api/atlas/analyze")]()
+    assert nested["snapshot"]["provider_artifact"]["structural_ast"]["summary"]["complete_block_candidates"] == 2
+    assert nested["ast_graph_view"]["source_revision"] != ok["ast_graph_view"]["source_revision"]
     fake_request.get_json = lambda **kwargs: {"path": "../sample.as"}
     rejected, status = routes[("POST", "/api/atlas/analyze")]()
     assert status == 400 and "error" in rejected

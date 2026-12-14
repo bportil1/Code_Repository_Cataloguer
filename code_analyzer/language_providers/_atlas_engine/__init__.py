@@ -2,6 +2,7 @@
 
 from .analysis import AnalysisConfig, AnalysisResult, GraphNode, GraphEdge, analyze_file, analyze_source
 from .dialect import analysis_config_from_dialect
+from .hierarchy import BlockRule, SyntaxHierarchy, build_hierarchy
 from .ast import GroupNode, ParseDiagnostic, ParseResult, StatementNode, TokenNode
 from .lexer import LexerConfig, lex_file, lex_source
 from .operations import (
@@ -18,6 +19,7 @@ from .validation import validate_source, validate_file, validate_corpus, VALIDAT
 from .tokens import LexDiagnostic, LexResult, SourcePosition, SourceSpan, Token, TokenKind
 
 __all__ = [
+    "BlockRule", "SyntaxHierarchy", "build_hierarchy",
     "analysis_config_from_dialect", "AnalysisConfig", "AnalysisResult", "GraphNode", "GraphEdge", "analyze_file", "analyze_source",
     "validate_source", "validate_file", "validate_corpus", "VALIDATION_SCHEMA", "CORPUS_SCHEMA",
     "LexerConfig", "lex_file", "lex_source", "LexDiagnostic", "LexResult",

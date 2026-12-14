@@ -89,8 +89,12 @@ def register_atlas_routes(app, analyzer) -> None:
             if (sha256(text.encode("utf-8")).hexdigest() != source["decoded_text_sha256_utf8"]
                     or len(text) != source["decoded_length"]):
                 raise SourceChangedError("Displayed source does not match the parsed text; analyze again")
+            from code_analyzer.syntax_tree_presentation import syntax_tree_graph_view
+            candidate_view = atlas_graph_view(snapshot)
+            ast_view = syntax_tree_graph_view(snapshot["provider_artifact"]["structural_ast"],
+                relative_path=snapshot["relative_path"], source_revision=candidate_view["source_revision"])
             return jsonify({"ok": True, "snapshot": snapshot,
-                            "graph_view": atlas_graph_view(snapshot),
+                            "graph_view": candidate_view, "ast_graph_view": ast_view,
                             "source_view": {"relative_path": snapshot["relative_path"],
                                             "source_sha256": snapshot["source_sha256"],
                                             "encoding": encoding, "text": text}})

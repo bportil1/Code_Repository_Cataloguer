@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from .analysis import AnalysisConfig
 from .lexer import LexerConfig
+from .hierarchy import BlockRule, DEFAULT_BLOCK_RULES
 from .parser import ParseConfig
 
 _PRESETS = {"dollar": ("$",), "semicolon": (";",), "mixed": ("$", ";")}
 _FIELDS = {"profile", "terminators", "line_comments", "block_comments",
-           "doubled_quote_escape", "backslash_quote_escape", "strict"}
+           "doubled_quote_escape", "backslash_quote_escape", "strict", "block_rules"}
 
 
 def _strings(value, label: str) -> tuple[str, ...]:
@@ -56,4 +57,10 @@ def analysis_config_from_dialect(data: dict | None = None) -> AnalysisConfig:
     )
     parser = ParseConfig(terminators=terminators, strict=_boolean(data, "strict", False))
     parser.validate_lexer(lexer)
-    return AnalysisConfig(lexer=lexer, parser=parser)
+    rules = DEFAULT_BLOCK_RULES
+    if "block_rules" in data:
+        raw = data["block_rules"]
+        if not isinstance(raw, list) or any(not isinstance(rule, dict) or set(rule) != {"opener", "closer"} for rule in raw):
+            raise ValueError("block_rules must be an array of {opener, closer} objects")
+        rules = tuple(BlockRule(**rule) for rule in raw)
+    return AnalysisConfig(lexer=lexer, parser=parser, block_rules=rules)

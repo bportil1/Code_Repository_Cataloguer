@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any, Mapping, Protocol, runtime_checkable
 
 CONTRACT_VERSION = "code-analyzer.language-analysis@1"
+# Flat parent-before-child syntax forest; interpretation remains provider-owned.
+SYNTAX_TREE_SCHEMA = "code-analyzer.syntax-tree@1"
 
 
 @dataclass(frozen=True)

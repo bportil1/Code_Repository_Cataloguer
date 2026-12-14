@@ -174,14 +174,18 @@ class OperationExtractionResult:
 
 def _flatten(items: tuple[SyntaxElement, ...]) -> tuple[Token, ...]:
     result: list[Token] = []
-    for item in items:
+    pending = list(reversed(items))
+    while pending:
+        item = pending.pop()
         if isinstance(item, TokenNode):
             result.append(item.token)
+        elif isinstance(item, Token):
+            result.append(item)
         elif isinstance(item, GroupNode):
             result.append(item.opener)
-            result.extend(_flatten(item.children))
             if item.closer is not None:
-                result.append(item.closer)
+                pending.append(item.closer)
+            pending.extend(reversed(item.children))
     return tuple(result)
 
 

@@ -11,6 +11,7 @@ import os
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
+from dataclasses import asdict
 from typing import Any, Iterable
 
 from .analysis import AnalysisConfig, analyze_source
@@ -102,11 +103,13 @@ def validate_source(
     analysis = analyze_source(source, source_name=source_name, config=config)
     parsed = analysis.parsed
     extracted = analysis.indexed.extraction
+    hierarchy = analysis.hierarchy
+    structural_diagnostics = (*parsed.diagnostics, *hierarchy.diagnostics)
     operations = {op.statement_id: op.family for op in extracted.candidates}
     statements: list[dict[str, Any]] = []
     for i, stmt in enumerate(parsed.statements, 1):
         sid = f"stmt-{i:06d}"
-        codes = sorted({d.code for d in parsed.diagnostics
+        codes = sorted({d.code for d in structural_diagnostics
                         if (d.span.start.offset < stmt.span.end.offset
                             and d.span.end.offset > stmt.span.start.offset)})
         meaningful = _significant(_flatten(stmt.elements))
@@ -124,7 +127,7 @@ def validate_source(
             "hardware_semantics_verified": False,
         })
 
-    diagnostics = [d.to_dict() for d in parsed.diagnostics]
+    diagnostics = [d.to_dict() for d in structural_diagnostics]
     if encoding_warning:
         diagnostics.append({
             "code": encoding_warning, "severity": "warning",
@@ -184,7 +187,9 @@ def validate_source(
             "error_count": errors,
             "warning_count": warnings,
         },
-        "configuration": analysis.config.lexical_configuration(),
+        "configuration": {**analysis.config.lexical_configuration(),
+                          "block_rules": [asdict(rule) for rule in analysis.config.block_rules]},
+        "structural_ast_summary": hierarchy.summary(),
         "coverage": structural_coverage(parsed, extracted.candidates),
         "grammar_register": grammar_register(),
         "statements": statements,

@@ -14,6 +14,7 @@ from typing import Any
 
 from .ast import StatementNode
 from .lexer import LexerConfig
+from .hierarchy import BlockRule, DEFAULT_BLOCK_RULES, SyntaxHierarchy, build_hierarchy, validate_block_rules
 from .grammar_coverage import grammar_register, structural_coverage
 from .operations import ExtractionConfig, extract_source, extract_file, _flatten, _significant
 from .parser import ParseConfig
@@ -32,8 +33,11 @@ class AnalysisConfig:
     extraction: ExtractionConfig = field(default_factory=ExtractionConfig)
     symbols: SymbolConfig = field(default_factory=SymbolConfig)
 
+    block_rules: tuple[BlockRule, ...] = DEFAULT_BLOCK_RULES
+
     def __post_init__(self) -> None:
         self.parser.validate_lexer(self.lexer)
+        validate_block_rules(self.block_rules)
 
     def lexical_configuration(self) -> dict[str, Any]:
         """Effective rules shared by analysis and corpus validation artifacts."""
@@ -78,6 +82,10 @@ class AnalysisResult:
     config: AnalysisConfig = field(default_factory=AnalysisConfig)
 
     @property
+    def hierarchy(self) -> SyntaxHierarchy:
+        return build_hierarchy(self.parsed, self.config.block_rules)
+
+    @property
     def parsed(self):
         return self.indexed.extraction.parsed
 
@@ -107,6 +115,8 @@ class AnalysisResult:
         parsed = self.parsed
         extraction = self.indexed.extraction
         source = parsed.to_source()
+        hierarchy = self.hierarchy
+        diagnostics = (*self.indexed.diagnostics, *hierarchy.diagnostics)
         kinds: dict[str, int] = {}
         for candidate in extraction.candidates:
             kinds[candidate.family] = kinds.get(candidate.family, 0) + 1
@@ -135,6 +145,7 @@ class AnalysisResult:
                     for head, family in extraction.configured_heads
                 ],
                 "symbols": self.indexed.to_dict()["configuration"],
+                "block_rules": [asdict(rule) for rule in self.config.block_rules],
             },
             "coverage": structural_coverage(parsed, extraction.candidates),
             "grammar_register": grammar_register(),
@@ -143,6 +154,7 @@ class AnalysisResult:
                 for i, statement in enumerate(parsed.statements, 1)
             ],
             "trailing_text": parsed.trailing_text,
+            "structural_ast": hierarchy.to_dict(),
             "operations": [_json_safe(c.to_dict()) for c in extraction.candidates],
             "unclassified_statement_ids": list(extraction.unclassified_statement_ids),
             "symbols": [_json_safe(s.to_dict()) for s in self.indexed.symbols],
@@ -151,7 +163,7 @@ class AnalysisResult:
                 "nodes": [n.to_dict() for n in self.nodes],
                 "edges": [e.to_dict() for e in self.edges],
             },
-            "diagnostics": [d.to_dict() for d in self.indexed.diagnostics],
+            "diagnostics": [d.to_dict() for d in diagnostics],
             "summary": {
                 "statement_count": len(parsed.statements),
                 "terminated_count": sum(s.terminator is not None for s in parsed.statements),
@@ -168,8 +180,9 @@ class AnalysisResult:
                                                   for r in self.indexed.references),
                 "graph_node_count": len(self.nodes),
                 "graph_edge_count": len(self.edges),
-                "error_count": sum(d.severity == "error" for d in self.indexed.diagnostics),
-                "warning_count": sum(d.severity == "warning" for d in self.indexed.diagnostics),
+                "error_count": sum(d.severity == "error" for d in diagnostics),
+                "warning_count": sum(d.severity == "warning" for d in diagnostics),
+                "structural_ast_node_count": len(hierarchy.nodes),
                 "grammar_validated_count": 0,
                 "semantic_verified_count": 0,
             },

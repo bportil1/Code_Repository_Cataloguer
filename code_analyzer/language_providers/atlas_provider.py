@@ -40,6 +40,7 @@ class AtlasLanguageProvider:
             items.append(StructuralItem(
                 item_id=node.id, kind=node.kind, name=node.name or node.id,
                 relative_path=relative, line_start=start, line_end=end,
+                parent_id=node.statement_id if node.statement_id != node.id else None,
                 confidence="unverified",
             ))
         diagnostics = tuple(
