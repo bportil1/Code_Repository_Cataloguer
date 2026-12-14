@@ -36,13 +36,13 @@ function fixture(file){
   const graph_view={schema:'pah-shared.graph-view@1',view_id:file,source_revision:file+'-revision',graph_role:'candidate',nodes:[{id:raw.id},{id:op.id}],edges:[{id:edge.id}]};
   return {snapshot,graph_view,source_view:{relative_path:file,source_sha256:snapshot.source_sha256,encoding:'utf-8',text:'<img> TEST$'}};
 }
-async function harness(){
+async function harness(inventory = null){
   const elements=new Map();const element=id=>{if(!elements.has(id))elements.set(id,new Element("div",doc));return elements.get(id);};
   const el=id=>element('atlas-'+id);const requests=[],mounts=[],loads=[],verifications=[];
   const frames=new Map();let frameId=0;
   const window={listeners:{},location:{origin:'http://127.0.0.1'},addEventListener(k,f){this.listeners[k]=f;},removeEventListener(k,f){if(this.listeners[k]===f)delete this.listeners[k];},requestAnimationFrame(f){frames.set(++frameId,f);return frameId;},cancelAnimationFrame(id){frames.delete(id);},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
   const api={mountInteractiveGraphWorkbench(host,view,options){const m={host,view,options,selections:[],viewer:{select(kind,id,opts){m.selections.push({kind,id,opts});},overview(){m.selections.push({kind:"overview"});}},destroyed:false,destroy(){this.destroyed=true;}};mounts.push(m);host.appendChild(new Element());return m;}};
-  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});if(url.startsWith('/api/python-syntax/files?'))return response({paths:['a.py','b.py'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url.endsWith('/verify-source')){verifications.push({url,...body,...d});return d.promise;}requests.push({url,...body,...d});return d.promise;};
+  const fetch=async(url,opts)=>{if(inventory && url.includes("/files?"))return response(inventory(url));if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});if(url.startsWith('/api/python-syntax/files?'))return response({paths:['a.py','b.py'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url.endsWith('/verify-source')){verifications.push({url,...body,...d});return d.promise;}requests.push({url,...body,...d});return d.promise;};
   const doc={defaultView:window,fullscreenEnabled:false,getElementById:element,createElement(n){return new Element(n,this);},createElementNS(_ns,n){return new Element(n,this);},addEventListener(){},removeEventListener(){}};
   vm.runInNewContext(source,{document:doc,window,fetch,URLSearchParams});
   await flush();
@@ -338,3 +338,67 @@ with tempfile.TemporaryDirectory() as folder:
     assert.equal(h.el('source-excerpt').hidden,true);
   });
 }
+
+function scopeResponse(mode, language, paths, fields={}) {
+  return {schema:'code-analyzer.source-scope@1',repository:'repo',scope:{mode,language,...fields},
+    selection_id:'test-membership-id',content_verified:false,file_count:paths.length,
+    files:paths.map(path=>({path,language,provider_id:language}))};
+}
+
+test('multi-file scope retains explicit membership across inventory pages and filters',async()=>{
+  const h=await harness(url=>{
+    const q=new URLSearchParams(url.split('?')[1]);
+    const offset=Number(q.get('offset'));
+    if(q.get('q'))return {paths:['c.as'],total:1,offset:0,repository:'repo',has_more:false};
+    const paths=offset===0?Array.from({length:100},(_,i)=>`file-${i}.as`):['c.as'];
+    return {paths,total:101,offset,repository:'repo',has_more:offset===0};
+  });
+  h.el('scope-mode').value='multiple';h.el('scope-mode').fire('change');await flush();
+  h.select(0);h.select(99);assert.equal(h.el('analyze').disabled,true);
+  h.el('next').fire('click');await flush();h.select(0);
+  h.el('filter').value='c';h.el('refresh').fire('click');await flush();
+  assert.equal(h.el('file-list').children[0].attrs['aria-selected'],'true');
+  h.el('scope-preview').fire('click');await flush();
+  assert.equal(h.requests[0].url,'/api/source-scope/resolve');
+  assert.equal(h.requests[0].mode,'multiple');
+  assert.deepEqual(h.requests[0].paths,['file-0.as','file-99.as','c.as']);
+  h.requests[0].resolve(response(scopeResponse('multiple','atlas',['c.as','file-0.as','file-99.as'],{paths:['c.as','file-0.as','file-99.as']})));await flush();
+  assert.equal(h.el('scope-members').value,'c.as\nfile-0.as\nfile-99.as');
+  assert.match(h.el('scope-status').textContent,/3 eligible files/);
+  await h.run();assert.equal(h.requests.length,1); // no misleading single-file analysis
+  h.el('scope-clear').fire('click');assert.equal(h.el('scope-preview').disabled,true);
+  assert.equal(h.el('scope-members').hidden,true);
+  h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
+  h.select(0);await h.run();assert.equal(h.requests[1].path,'c.as');
+});
+
+test('directory scope is explicit and stale results cannot cross scope or language changes',async()=>{
+  const h=await harness();h.el('scope-mode').value='recursive';h.el('scope-mode').fire('change');await flush();
+  h.el('scope-directory').value='programs';h.el('scope-directory').fire('input');
+  h.el('scope-preview').fire('click');await flush();
+  assert.equal(h.requests[0].directory,'programs');assert.equal(h.requests[0].language,'atlas');
+  h.el('scope-directory').value='tests';h.el('scope-directory').fire('input');
+  h.el('scope-preview').fire('click');await flush();
+  h.requests[0].resolve(response(scopeResponse('recursive','atlas',['programs/a.as'],{directory:'programs'})));await flush();
+  assert.equal(h.el('scope-members').hidden,true);
+  h.requests[1].resolve(response(scopeResponse('recursive','atlas',['tests/a.as','tests/sub/b.as'],{directory:'tests'})));await flush();
+  assert.equal(h.el('scope-members').value,'tests/a.as\ntests/sub/b.as');
+  h.el('scope-preview').fire('click');await flush();
+  h.el('language').value='python';h.el('language').fire('change');await flush();
+  h.requests[2].resolve(response(scopeResponse('recursive','atlas',['tests/a.as'],{directory:'tests'})));await flush();
+  assert.equal(h.el('scope-members').hidden,true);
+  h.el('scope-mode').value='repository';h.el('scope-mode').fire('change');await flush();
+  h.el('scope-preview').fire('click');await flush();assert.equal(h.requests[3].language,'python');assert.equal(h.requests[3].mode,'repository');
+  h.requests[3].resolve(response(scopeResponse('repository','python',['a.py','nested/b.py'])));await flush();
+  assert.equal(h.el('scope-members').value,'a.py\nnested/b.py');
+});
+
+test('mismatched membership or provider response is rejected instead of displaying partial selection',async()=>{
+  const h=await harness();h.el('scope-mode').value='multiple';h.el('scope-mode').fire('change');await flush();
+  h.select(0);h.select(1);h.el('scope-preview').fire('click');await flush();
+  h.requests[0].resolve(response(scopeResponse('multiple','atlas',['a.as'],{paths:['a.as']})));await flush();
+  assert.equal(h.el('scope-members').hidden,true);assert.match(h.el('scope-status').textContent,/mismatched/);
+  h.el('scope-preview').fire('click');await flush();
+  h.requests[1].resolve(response(scopeResponse('multiple','python',['a.as','b.as'],{paths:['a.as','b.as']})));await flush();
+  assert.equal(h.el('scope-members').hidden,true);assert.match(h.el('scope-status').textContent,/mismatched/);
+});

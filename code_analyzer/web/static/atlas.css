@@ -38,3 +38,8 @@
 #atlas-coverage-panel[hidden] { display: none !important; }
 
 #atlas-dialect-controls[hidden] { display: none !important; }
+
+/* Scope review does not restrict inventory membership to visible pages. */
+#atlas-scope-mode, #atlas-scope-directory, #atlas-scope-members { box-sizing: border-box; width: 100%; margin: .4rem 0 .65rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: .4rem; padding: .5rem; }
+#atlas-scope-members { font-family: monospace; resize: vertical; }
+#atlas-scope-panel[hidden], #atlas-scope-directory-panel[hidden], #atlas-scope-clear[hidden], #atlas-scope-members[hidden] { display: none !important; }

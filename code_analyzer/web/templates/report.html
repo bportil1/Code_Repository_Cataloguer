@@ -186,6 +186,28 @@
           <h3>Source files</h3>
           <label for="atlas-language">Language</label>
           <select id="atlas-language"><option value="atlas">ATLAS</option><option value="python">Python</option></select>
+          <label for="atlas-scope-mode">Analysis scope</label>
+          <select id="atlas-scope-mode">
+            <option value="single">Single file</option>
+            <option value="multiple">Selected files</option>
+            <option value="directory">Directory (direct files)</option>
+            <option value="recursive">Directory tree (recursive)</option>
+            <option value="repository">Entire repository</option>
+          </select>
+          <div id="atlas-scope-directory-panel" hidden>
+            <label for="atlas-scope-directory">Repository-relative directory (. for root)</label>
+            <input id="atlas-scope-directory" type="text" value="." spellcheck="false">
+          </div>
+          <div id="atlas-scope-panel" hidden>
+            <p id="atlas-scope-status" role="status" class="muted"></p>
+            <div class="atlas-actions">
+              <button id="atlas-scope-clear" type="button" hidden>Clear selection</button>
+              <button id="atlas-scope-preview" type="button">Resolve scope</button>
+            </div>
+            <label for="atlas-scope-members">Resolved source manifest</label>
+            <textarea id="atlas-scope-members" rows="6" readonly spellcheck="false" wrap="off" hidden></textarea>
+            <p class="muted">Path filters and pages affect browsing only. Group parsing is not yet available; resolve the complete scope here or switch to Single file to analyze.</p>
+          </div>
           <label for="atlas-filter">Filter paths</label>
           <input id="atlas-filter" type="search" placeholder="e.g. program.as or module.py">
           <div class="atlas-actions">

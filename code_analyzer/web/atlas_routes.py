@@ -10,7 +10,7 @@ from hashlib import sha256
 
 from code_analyzer.language_providers.inventory import atlas_files, ATLAS_SUFFIXES
 
-def register_atlas_routes(app, analyzer) -> None:
+def register_atlas_routes(app, analyzer, *, extra_excludes=(), use_gitignore=True) -> None:
     """Register read-only ATLAS endpoints on the existing standalone app."""
     from flask import jsonify, request
 
@@ -22,7 +22,7 @@ def register_atlas_routes(app, analyzer) -> None:
             query = request.args.get("q", "")
             if offset < 0 or limit < 1:
                 raise ValueError("Invalid ATLAS file inventory parameters")
-            files = atlas_files(analyzer.project_root, query=query)
+            files = atlas_files(analyzer.project_root, query=query, extra_excludes=extra_excludes, use_gitignore=use_gitignore)
             return jsonify({
                 "schema": "code-analyzer.atlas-files@1",
                 "repository": analyzer.project_root.name,
@@ -32,7 +32,7 @@ def register_atlas_routes(app, analyzer) -> None:
                 "total": len(files),
                 "has_more": offset + limit < len(files),
             })
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OSError) as exc:
             return jsonify({"error": str(exc)}), 400
 
     @app.post("/api/atlas/verify-source")

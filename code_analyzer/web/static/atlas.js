@@ -67,6 +67,73 @@
   let graphWorkbench = null;
   let graphAttempt = 0;
   const pageSize = 100;
+  const scopeMode = byId("atlas-scope-mode");
+  const scopePanel = byId("atlas-scope-panel");
+  const scopeDirectoryPanel = byId("atlas-scope-directory-panel");
+  const scopeDirectory = byId("atlas-scope-directory");
+  const scopeStatus = byId("atlas-scope-status");
+  const scopeMembers = byId("atlas-scope-members");
+  const scopePreview = byId("atlas-scope-preview");
+  const scopeClear = byId("atlas-scope-clear");
+  const mode = () => scopeMode?.value || "single";
+  const selectedPaths = new Set();
+  let scopeSerial = 0;
+
+  function invalidateScope() {
+    ++scopeSerial;
+    scopeMembers.value = "";
+    scopeMembers.hidden = true;
+    scopePreview.disabled = mode() === "multiple" && selectedPaths.size === 0;
+    scopeStatus.textContent = mode() === "multiple"
+      ? `${selectedPaths.size} files selected across all pages. Resolve scope to review.`
+      : "Resolve scope to review all eligible sources.";
+  }
+
+  function updateScopeControls() {
+    const grouped = mode() !== "single";
+    scopePanel.hidden = !grouped;
+    scopeDirectoryPanel.hidden = !["directory", "recursive"].includes(mode());
+    scopeClear.hidden = mode() !== "multiple";
+    fileList.setAttribute("aria-multiselectable", String(mode() === "multiple"));
+    analyze.disabled = grouped || !selectedPath;
+    invalidateScope();
+  }
+
+  async function previewScope() {
+    const currentMode = mode();
+    if (currentMode === "single") return;
+    const payload = {mode: currentMode, language: language()};
+    if (currentMode === "multiple") payload.paths = Array.from(selectedPaths);
+    if (["directory", "recursive"].includes(currentMode)) payload.directory = scopeDirectory.value;
+    const serial = ++scopeSerial;
+    scopeMembers.hidden = true;
+    scopeMembers.value = "";
+    scopePreview.disabled = true;
+    scopeStatus.textContent = "Resolving complete scope…";
+    try {
+      const result = await jsonRequest("/api/source-scope/resolve", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+      });
+      if (serial !== scopeSerial) return;
+      if (result.schema !== "code-analyzer.source-scope@1" || result.scope?.mode !== currentMode ||
+          result.scope?.language !== payload.language || !Array.isArray(result.files) ||
+          result.file_count !== result.files.length || result.content_verified !== false ||
+          (payload.directory !== undefined && result.scope.directory !== payload.directory) ||
+          (payload.paths && (result.files.length !== selectedPaths.size ||
+            result.files.some(row => !selectedPaths.has(row.path)))) ||
+          new Set(result.files.map(row => row.path)).size !== result.files.length ||
+          result.files.some(row => row.language !== payload.language || typeof row.path !== "string")) {
+        throw new Error("Invalid or mismatched source scope response");
+      }
+      scopeMembers.value = result.files.map(row => /[\r\n]/.test(row.path) ? JSON.stringify(row.path) : row.path).join("\n");
+      scopeMembers.hidden = false;
+      scopeStatus.textContent = `${result.file_count} eligible files resolved. Membership only; contents not parsed or verified.`;
+    } catch (error) {
+      if (serial === scopeSerial) scopeStatus.textContent = error.message;
+    } finally {
+      if (serial === scopeSerial) scopePreview.disabled = mode() === "multiple" && !selectedPaths.size;
+    }
+  }
 
   async function jsonRequest(url, options) {
     const res = await fetch(url, options);
@@ -175,9 +242,18 @@
       button.type = "button";
       button.className = "atlas-file-entry";
       button.setAttribute("role", "option");
-      button.setAttribute("aria-selected", String(path === selectedPath));
+      button.setAttribute("aria-selected", String(mode() === "multiple" ? selectedPaths.has(path) : path === selectedPath));
+      button.disabled = !["single", "multiple"].includes(mode());
       button.textContent = path;
       button.addEventListener("click", () => {
+        if (mode() === "multiple") {
+          if (selectedPaths.has(path)) selectedPaths.delete(path);
+          else selectedPaths.add(path);
+          button.setAttribute("aria-selected", String(selectedPaths.has(path)));
+          invalidateScope();
+          return;
+        }
+        if (mode() !== "single") return;
         ++generation;
         selectedPath = path;
         clearAnalysis();
@@ -197,13 +273,15 @@
   async function loadFiles(newOffset = 0) {
     const current = ++generation;
     offset = newOffset;
+    if (mode() !== "single") invalidateScope();
     selectedPath = null;
     analyze.disabled = true;
     prev.disabled = true;
     next.disabled = true;
     fileList.replaceChildren();
     clearAnalysis();
-    runStatus.textContent = `Select a ${languageLabel()} source file to run its parser.`;
+    runStatus.textContent = mode() === "single" ? `Select a ${languageLabel()} source file to run its parser.`
+      : "Resolve the selected scope. Group analysis will be enabled separately.";
     fileStatus.textContent = `Finding ${languageLabel()} sources…`;
     try {
       const params = new URLSearchParams({offset: String(offset), limit: String(pageSize), q: filter.value.trim()});
@@ -510,7 +588,7 @@
   }
 
   async function analyzeSelected() {
-    if (!selectedPath) return;
+    if (!selectedPath || mode() !== "single") return;
     const requestedPath = selectedPath;
     const requestedLanguage = language();
     const current = ++generation;
@@ -598,7 +676,23 @@
     }
   }
 
+  scopeMode?.addEventListener("change", () => {
+    selectedPaths.clear();
+    selectedPath = null;
+    updateScopeControls();
+    void loadFiles(0);
+  });
+  scopeDirectory?.addEventListener("input", invalidateScope);
+  scopePreview?.addEventListener("click", previewScope);
+  scopeClear?.addEventListener("click", () => {
+    selectedPaths.clear();
+    fileList.querySelectorAll(".atlas-file-entry").forEach(el => el.setAttribute("aria-selected", "false"));
+    invalidateScope();
+  });
   languageSelect?.addEventListener("change", () => {
+    selectedPaths.clear();
+    selectedPath = null;
+    updateScopeControls();
     if (dialectControls) dialectControls.hidden = language() === "python";
     void loadFiles(0);
   });
@@ -628,10 +722,10 @@
   graphRetry.addEventListener("click", () => {
     if (snapshot) void showGraph(snapshot, graphView, generation);
   });
-  window.addEventListener("pagehide", () => { ++generation; clearExcerpt(); clearGraph(); });
+  window.addEventListener("pagehide", () => { ++generation; invalidateScope(); clearExcerpt(); clearGraph(); });
   window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
-    analyze.disabled = !selectedPath;
+    analyze.disabled = mode() !== "single" || !selectedPath;
     if (snapshot) {
       void showGraph(snapshot, graphView, generation);
       void verifySelection(selection?.span, ++selectionSerial);
@@ -640,5 +734,6 @@
   });
   // Active repository changes force document reload via repository_session.js.
   // Page initialization must still explicitly load the source inventory.
+  updateScopeControls();
   loadFiles(0);
 })();

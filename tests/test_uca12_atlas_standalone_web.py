@@ -35,7 +35,7 @@ def test_standalone_ui_exposes_atlas_tab_and_script():
     assert 'data-view="atlas"' in (root / "templates/report.html").read_text()
     assert 'id="atlas-view"' in (root / "templates/report.html").read_text()
     assert '"atlas.js"' in (root / "app.py").read_text()
-    assert 'register_atlas_routes(app, analyzer)' in (root / "app.py").read_text()
+    assert 'register_atlas_routes(app, analyzer,' in (root / "app.py").read_text()
 
 
 @pytest.mark.skipif(__import__("importlib").util.find_spec("flask") is None,
