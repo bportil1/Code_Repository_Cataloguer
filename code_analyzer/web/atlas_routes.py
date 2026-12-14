@@ -6,6 +6,7 @@ returns structural hypotheses, *not* executable hardware/test semantics.
 from __future__ import annotations
 
 from pathlib import Path
+from hashlib import sha256
 
 from code_analyzer.language_providers.inventory import atlas_files, ATLAS_SUFFIXES
 
@@ -34,6 +35,23 @@ def register_atlas_routes(app, analyzer) -> None:
         except (TypeError, ValueError) as exc:
             return jsonify({"error": str(exc)}), 400
 
+    @app.post("/api/atlas/verify-source")
+    def atlas_verify_source():
+        from code_analyzer.language_providers.navigation import SourceChangedError, verify_source_revision
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "JSON object required"}), 400
+        relative, digest = data.get("path"), data.get("source_sha256")
+        if not isinstance(relative, str) or Path(relative).suffix.lower() not in ATLAS_SUFFIXES:
+            return jsonify({"error": "Expected repository-relative ATLAS file"}), 400
+        try:
+            verify_source_revision(relative, analyzer.project_root, digest)
+            return jsonify({"relative_path": Path(relative).as_posix(), "source_sha256": digest})
+        except (SourceChangedError, FileNotFoundError) as exc:
+            return jsonify({"error": "Source changed or disappeared; analyze again"}), 409
+        except (OSError, ValueError) as exc:
+            return jsonify({"error": str(exc)}), 400
+
     @app.post("/api/atlas/analyze")
     def atlas_analyze_selected_file():
         data = request.get_json(silent=True)
@@ -44,7 +62,7 @@ def register_atlas_routes(app, analyzer) -> None:
                 or Path(relative).suffix.lower() not in ATLAS_SUFFIXES):
             return jsonify({"error": "Select a repository-relative ATLAS .as, .atl or .atlas file"}), 400
         try:
-            from code_analyzer.language_providers.navigation import (SourceChangedError, build_navigation_snapshot)
+            from code_analyzer.language_providers.navigation import (SourceChangedError, build_navigation_snapshot, verify_source_revision)
         except ImportError:
             return jsonify({"error": "ATLAS parser provider is not installed. Apply Code Analyzer UCA-07, UCA-08 and UCA-09 patches."}), 503
         try:
@@ -57,8 +75,21 @@ def register_atlas_routes(app, analyzer) -> None:
             if snapshot["language"] != "atlas":
                 raise ValueError("Selected source did not resolve to the ATLAS provider")
             from code_analyzer.atlas_graph_presentation import atlas_graph_view
+            from code_analyzer.language_providers._atlas_engine.reconnaissance import _decode_source
+            # Bind the displayed text to exactly the hashed local bytes, and
+            # independently check the parser's decoded source identity.
+            raw = verify_source_revision(relative, analyzer.project_root,
+                                         snapshot["source_sha256"], capture=True)
+            text, encoding = _decode_source(raw)
+            source = snapshot["provider_artifact"]["source"]
+            if (sha256(text.encode("utf-8")).hexdigest() != source["decoded_text_sha256_utf8"]
+                    or len(text) != source["decoded_length"]):
+                raise SourceChangedError("Displayed source does not match the parsed text; analyze again")
             return jsonify({"ok": True, "snapshot": snapshot,
-                            "graph_view": atlas_graph_view(snapshot)})
+                            "graph_view": atlas_graph_view(snapshot),
+                            "source_view": {"relative_path": snapshot["relative_path"],
+                                            "source_sha256": snapshot["source_sha256"],
+                                            "encoding": encoding, "text": text}})
         except SourceChangedError as exc:
             return jsonify({"error": str(exc)}), 409
         except (ValueError, OSError) as exc:

@@ -211,7 +211,19 @@
             <div id="atlas-graph-detail" aria-live="polite" hidden>
               <h4>Selected graph record</h4>
               <pre id="atlas-graph-evidence"></pre>
+              <div id="atlas-edge-endpoints" class="atlas-actions"></div>
             </div>
+          </section>
+          <section class="atlas-source-panel" aria-label="Source evidence">
+            <h3>Source evidence</h3>
+            <p id="atlas-source-status" role="status" class="muted">Analyze a file to inspect its source.</p>
+            <textarea id="atlas-source-text" readonly spellcheck="false" wrap="off" aria-label="Analyzed source, read only" hidden></textarea>
+            <div class="atlas-actions">
+              <button id="atlas-source-locate" type="button" disabled>Find graph records at selection</button>
+              <button id="atlas-source-verify" type="button" disabled>Verify source revision</button>
+            </div>
+            <div id="atlas-source-matches" aria-live="polite"></div>
+            <pre id="atlas-source-excerpt" aria-label="Verified selected source text" hidden></pre>
           </section>
           <label for="atlas-node-search">Filter structural nodes</label>
           <input id="atlas-node-search" type="search" placeholder="Kind, name or line">

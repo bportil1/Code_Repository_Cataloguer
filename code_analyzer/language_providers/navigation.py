@@ -21,7 +21,7 @@ class SourceChangedError(ValueError):
     """Source changed while its provider analysis was being prepared."""
 
 
-def _verified_source_digest(path: Path, root: Path) -> str:
+def _verified_source_read(path: Path, root: Path, *, capture: bool = False) -> tuple[str, bytes | None]:
     """Read a local source without following symlink components.
 
     The registry separately checks containment; avoid trusting path strings
@@ -49,12 +49,15 @@ def _verified_source_digest(path: Path, root: Path) -> str:
                 raise ValueError("Unsupported source type")
             digest = sha256()
             length = 0
+            content = bytearray() if capture else None
             while True:
                 block = os.read(fd, 65536)
                 if not block:
                     break
                 length += len(block)
                 digest.update(block)
+                if content is not None:
+                    content.extend(block)
             after = os.fstat(fd)
             if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                 raise SourceChangedError("Source changed during fingerprinting")
@@ -63,11 +66,31 @@ def _verified_source_digest(path: Path, root: Path) -> str:
             current = os.stat(relative.parts[-1], dir_fd=parent_fd, follow_symlinks=False)
             if (current.st_dev, current.st_ino) != (after.st_dev, after.st_ino):
                 raise SourceChangedError('Source replaced during fingerprinting')
-            return digest.hexdigest()
+            return digest.hexdigest(), bytes(content) if content is not None else None
         finally:
             os.close(fd)
     finally:
         os.close(parent_fd)
+
+
+def _verified_source_digest(path: Path, root: Path) -> str:
+    return _verified_source_read(path, root)[0]
+
+
+def verify_source_revision(source: str | Path, repository_root: str | Path,
+                           expected_sha256: str, *, capture: bool = False) -> bytes | None:
+    """Verify a repository-relative source, optionally returning exactly the hashed bytes."""
+    root = Path(repository_root).resolve(strict=True)
+    relative = Path(source)
+    if relative.is_absolute() or not relative.parts or '..' in relative.parts:
+        raise ValueError("Expected repository-relative source path")
+    if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64
+            or any(c not in '0123456789abcdef' for c in expected_sha256)):
+        raise ValueError("Expected lowercase SHA-256 source revision")
+    digest, content = _verified_source_read(root / relative, root, capture=capture)
+    if digest != expected_sha256:
+        raise SourceChangedError("Source revision changed; analyze the file again")
+    return content
 
 
 def build_navigation_snapshot(source: str | Path, repository_root: str | Path,

@@ -7,10 +7,18 @@ const {pathToFileURL} = require('node:url');
 const source = fs.readFileSync(path.join(__dirname, '../code_analyzer/web/static/atlas.js'), 'utf8');
 const sharedPath = process.env.PAH_SHARED_GRAPH_MODULE || path.resolve(__dirname, '../../PAH_Shared/src/pah_shared/static/interactive_graph_view.mjs');
 class Element {
-  constructor(){this.children=[];this.listeners={};this.attrs={};this.value='';this.hidden=false;this.disabled=false;}
+  constructor(name,doc){this.name=name;this.ownerDocument=doc;this.children=[];this.listeners={};this.attrs={};this.value='';this.hidden=false;this.disabled=false;this.style={};this.parent=null;this.scrollTop=0;}
   setAttribute(k,v){this.attrs[k]=v;}
-  appendChild(c){this.children.push(c);return c;}
-  replaceChildren(...c){this.children=c;}
+  setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b;}
+  getAttribute(k){return this.attrs[k]??null;}
+  removeAttribute(k){delete this.attrs[k];}
+  appendChild(c){if(c.parent)c.remove();this.children.push(c);c.parent=this;return c;}
+  append(...c){c.forEach(x=>this.appendChild(x));}
+  remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null;}}
+  replaceChildren(...c){this.children.forEach(x=>x.parent=null);this.children=[];this.append(...c);}
+  getBoundingClientRect(){return {left:0,top:0,right:1000,bottom:580,width:1000,height:580};}
+  setPointerCapture(){}
+  closest(){return this.attrs['data-node-id']||this.attrs['data-edge-id']?this:null;}
   querySelectorAll(){return this.children;}
   set textContent(v){this.text=String(v);this.replaceChildren();}
   get textContent(){return this.text||'';}
@@ -21,25 +29,29 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const response=data=>({ok:true,json:async()=>data});
 function fixture(file){
-  const raw={id:'stmt-1',kind:'statement',statement_id:'stmt-1',name:'TEST',span:{start:{line:1},end:{line:1}}};
-  const op={id:'op-1',kind:'operation_candidate',statement_id:'stmt-1',name:'test',span:raw.span};
+  const raw={id:'stmt-1',kind:'statement',statement_id:'stmt-1',name:'TEST',span:{start:{line:1,column:1,offset:0},end:{line:1,column:12,offset:11}}};
+  const op={id:'op-1',kind:'operation_candidate',statement_id:'stmt-1',name:'test',span:{start:{line:1,column:7,offset:6},end:{line:1,column:11,offset:10}}};
   const edge={id:'edge-1',source:'stmt-1',target:'op-1',relationship:'candidate_operation_annotation',evidence:'heuristic'};
-  const snapshot={language:'atlas',relative_path:file,provider_id:'atlas',source_sha256:file+'-digest',diagnostics:[],items:[{id:raw.id,name:'TEST',kind:'statement',start_line:1,end_line:1,confidence:'unverified'}],provider_artifact:{graph:{nodes:[raw,op],edges:[edge]},statements:[{id:'stmt-1',text:'<img> TEST$'}]}};
+  const snapshot={language:'atlas',relative_path:file,provider_id:'atlas',source_sha256:file+'-digest',diagnostics:[],items:[{id:raw.id,name:'TEST',kind:'statement',start_line:1,end_line:1,confidence:'unverified'},{id:op.id,name:'test',kind:'operation_candidate',start_line:1,end_line:1,confidence:'unverified'}],provider_artifact:{graph:{nodes:[raw,op],edges:[edge]},statements:[{id:'stmt-1',text:'<img> TEST$'}]}};
   const graph_view={schema:'pah-shared.graph-view@1',view_id:file,source_revision:file+'-revision',graph_role:'candidate',nodes:[{id:raw.id},{id:op.id}],edges:[{id:edge.id}]};
-  return {snapshot,graph_view};
+  return {snapshot,graph_view,source_view:{relative_path:file,source_sha256:snapshot.source_sha256,encoding:'utf-8',text:'<img> TEST$'}};
 }
 async function harness(){
-  const elements=new Map();const element=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
-  const el=id=>element('atlas-'+id);const requests=[],mounts=[],loads=[];
-  const window={listeners:{},addEventListener(k,f){this.listeners[k]=f;},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
-  const api={mountInteractiveGraphWorkbench(host,view,options){const m={host,view,options,destroyed:false,destroy(){this.destroyed=true;}};mounts.push(m);host.appendChild(new Element());return m;}};
-  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();requests.push({path:JSON.parse(opts.body).path,...d});return d.promise;};
-  vm.runInNewContext(source,{document:{getElementById:element,createElement:()=>new Element()},window,fetch,URLSearchParams});
+  const elements=new Map();const element=id=>{if(!elements.has(id))elements.set(id,new Element("div",doc));return elements.get(id);};
+  const el=id=>element('atlas-'+id);const requests=[],mounts=[],loads=[],verifications=[];
+  const frames=new Map();let frameId=0;
+  const window={listeners:{},location:{origin:'http://127.0.0.1'},addEventListener(k,f){this.listeners[k]=f;},removeEventListener(k,f){if(this.listeners[k]===f)delete this.listeners[k];},requestAnimationFrame(f){frames.set(++frameId,f);return frameId;},cancelAnimationFrame(id){frames.delete(id);},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
+  const api={mountInteractiveGraphWorkbench(host,view,options){const m={host,view,options,selections:[],viewer:{select(kind,id,opts){m.selections.push({kind,id,opts});},overview(){m.selections.push({kind:"overview"});}},destroyed:false,destroy(){this.destroyed=true;}};mounts.push(m);host.appendChild(new Element());return m;}};
+  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url==='/api/atlas/verify-source'){verifications.push({...body,...d});return d.promise;}requests.push({path:body.path,...d});return d.promise;};
+  const doc={defaultView:window,fullscreenEnabled:false,getElementById:element,createElement(n){return new Element(n,this);},createElementNS(_ns,n){return new Element(n,this);},addEventListener(){},removeEventListener(){}};
+  vm.runInNewContext(source,{document:doc,window,fetch,URLSearchParams});
   await flush();
   const select=i=>el('file-list').children[i].fire('click');
   const run=async()=>{el('analyze').fire('click');await flush();};
-  const complete=async(i,file)=>{requests[i].resolve(response(fixture(file)));await flush();};
-  return {el,window,api,requests,mounts,loads,select,run,complete};
+  const complete=async(i,file,data=fixture(file))=>{requests[i].resolve(response(data));await flush();};
+  const verified=async(i, data=null)=>{const v=verifications[i];v.resolve(response(data || {relative_path:v.path,source_sha256:v.source_sha256}));await flush();};
+  const flushFrames=()=>{let rounds=0;while(frames.size){assert.ok(++rounds<10000);const pending=[...frames];frames.clear();pending.forEach(([,f])=>f());}};
+  return {el,window,api,requests,mounts,loads,verifications,verified,select,run,complete,flushFrames,frames};
 }
 test('mounts full graph with original evidence and clears old graph on source selection',async()=>{
   const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as');h.loads[0].resolve(h.api);await flush();
@@ -81,4 +93,86 @@ with tempfile.TemporaryDirectory() as folder:
   const validated=shared.validateInteractiveGraphView(JSON.parse(python.stdout));
   assert.equal(validated.nodes.length,4);assert.equal(validated.edges.length,3);
   assert.ok(validated.edges.every(edge=>!edge.traceable));
+});
+
+function row(h,i){return h.el('node-list').children[0].children[1].children[i];}
+function rowClick(h,i){row(h,i).children[0].children[0].fire('click');}
+function event(m,kind,id){return {view_id:m.view.view_id,source_revision:m.view.source_revision,graph_role:m.view.graph_role,kind,id};}
+test('table, graph, endpoints and source selection use identical record IDs',async()=>{
+  const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as');h.loads[0].resolve(h.api);await flush();
+  const m=h.mounts[0];rowClick(h,1);await flush();
+  assert.equal(m.selections.at(-1).id,'op-1');assert.equal(m.selections.at(-1).opts.emitSelection,false);
+  assert.equal(row(h,1).attrs['aria-selected'],'true');assert.equal(h.el('source-excerpt').hidden,true);
+  await h.verified(0);assert.equal(h.el('source-excerpt').textContent,'TEST');
+  m.options.onSelect(event(m,'edge','edge-1'));await h.verified(1);assert.equal(row(h,0).attrs['aria-selected'],'true');
+  h.el('edge-endpoints').children[1].fire('click');await h.verified(2);assert.equal(row(h,1).attrs['aria-selected'],'true');
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.id,'edge-1');
+  h.el('source-text').setSelectionRange(7,7);h.el('source-locate').fire('click');
+  assert.match(h.el('source-matches').children[0].textContent,/2 overlapping/);
+  h.el('source-matches').children[1].fire('click');await h.verified(3);assert.equal(m.selections.at(-1).id,'stmt-1');
+});
+test('source offsets account for CRLF, CR and supplementary characters',async()=>{
+  const h=await harness();const data=fixture('a.as');data.source_view.text='😀\r\nTEST\rEND$';
+  data.snapshot.provider_artifact.graph.nodes[1].span={start:{line:2,column:1,offset:3},end:{line:2,column:5,offset:7}};
+  h.select(0);await h.run();await h.complete(0,'a.as',data);h.loads[0].resolve(h.api);await flush();
+  rowClick(h,1);await h.verified(0);assert.equal(h.el('source-text').value,'😀\nTEST\nEND$');
+  assert.equal(h.el('source-text').selectionStart,3);assert.equal(h.el('source-text').selectionEnd,7);assert.equal(h.el('source-excerpt').textContent,'TEST');
+});
+test('out-of-order revisions, changed source and source switching fail closed',async()=>{
+  const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as');h.loads[0].resolve(h.api);await flush();
+  rowClick(h,0);rowClick(h,1);await h.verified(1);await h.verified(0);assert.equal(h.el('source-excerpt').textContent,'TEST');
+  rowClick(h,0);h.verifications[2].resolve({ok:false,json:async()=>({error:'changed'})});await flush();
+  assert.equal(h.el('source-text').hidden,true);assert.equal(h.el('source-excerpt').hidden,true);assert.match(h.el('source-status').textContent,/historical/);
+  h.select(1);await h.run();await h.complete(1,'b.as');h.loads[1].resolve(h.api);await flush();rowClick(h,0);
+  h.select(0);await h.verified(3);assert.equal(h.el('source-text').hidden,true);assert.equal(h.el('source-excerpt').hidden,true);
+});
+test('table selection works without graph renderer and is restored on retry',async()=>{
+  const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as');h.loads[0].reject(new Error('unavailable'));await flush();
+  rowClick(h,1);await h.verified(0);assert.equal(h.el('source-excerpt').textContent,'TEST');
+  h.el('graph-retry').fire('click');h.loads[1].resolve(h.api);await flush();assert.equal(h.mounts[0].selections.at(-1).id,'op-1');
+});
+
+test('real shared workbench synchronizes ATLAS source and structural records', {skip:!fs.existsSync(sharedPath)}, async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const python=spawnSync(process.env.PYTHON||'python',['-c',`
+import json,tempfile
+from pathlib import Path
+from code_analyzer.atlas_graph_presentation import atlas_graph_view
+from code_analyzer.language_providers.navigation import build_navigation_snapshot
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); text='TEST ALPHA$\\r\\nMEASURE VOLTAGE$\\nEND$'
+    (root/'a.as').write_bytes(text.encode())
+    snapshot=build_navigation_snapshot('a.as',root,include_provider_artifact=True)
+    print(json.dumps(dict(snapshot=snapshot,graph_view=atlas_graph_view(snapshot),source_view=dict(relative_path='a.as',source_sha256=snapshot['source_sha256'],encoding='utf-8',text=text))))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(python.status,0,python.stderr);const data=JSON.parse(python.stdout);
+  const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as',data);
+  let real;h.loads[0].resolve({mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}});await flush();h.flushFrames();
+  assert.ok(real);assert.equal(real.viewer.coverage.rendered_nodes,4);
+  const op=data.snapshot.provider_artifact.graph.nodes.find(n=>n.kind==='operation_candidate');
+  const index=data.snapshot.items.findIndex(n=>n.id===op.id);
+  rowClick(h,index);await h.verified(0);h.flushFrames();assert.equal(real.viewer.selection.id,op.id);
+  assert.match(h.el('source-excerpt').textContent,/MEASURE/);
+  const edge=data.graph_view.edges.find(e=>e.target===op.id);
+  real.viewer.select('edge',edge.id);await h.verified(1);h.flushFrames();
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.id,edge.id);
+  h.el('edge-endpoints').children[1].fire('click');await h.verified(2);
+  assert.equal(real.viewer.selection.id,edge.id);assert.equal(row(h,index).attrs['aria-selected'],'true');
+  real.viewer.overview();h.flushFrames();assert.equal(h.el('source-excerpt').hidden,true);
+  h.select(1);assert.equal(h.el('graph-host').children.length,0);assert.equal(h.frames.size,0);
+});
+
+test('diagnostic location is linked to its own span without inventing a graph node',async()=>{
+  const h=await harness();const data=fixture('a.as');data.snapshot.diagnostics=['TEST_WARNING: candidate'];
+  data.snapshot.provider_artifact.diagnostics=[{code:'TEST_WARNING',message:'candidate',span:{start:{line:1,column:7,offset:6},end:{line:1,column:11,offset:10}}}];
+  h.select(0);await h.run();await h.complete(0,'a.as',data);h.loads[0].resolve(h.api);await flush();
+  h.el('diagnostics').children[0].children[0].fire('click');await h.verified(0);
+  assert.equal(h.mounts[0].selections.at(-1).kind,'overview');assert.equal(row(h,0).attrs['aria-selected'],'false');
+  assert.equal(h.el('source-excerpt').textContent,'TEST');assert.equal(JSON.parse(h.el('graph-evidence').textContent).diagnostic.code,'TEST_WARNING');
+});
+test('mismatched source snapshot is rejected before graph or table presentation',async()=>{
+  const h=await harness();const data=fixture('a.as');data.source_view.source_sha256='wrong';
+  h.select(0);await h.run();await h.complete(0,'a.as',data);assert.equal(h.loads.length,0);
+  assert.equal(h.el('source-text').hidden,true);assert.equal(h.el('node-list').children.length,0);assert.match(h.el('analysis-status').textContent,/does not match/);
 });

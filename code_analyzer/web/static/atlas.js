@@ -20,6 +20,20 @@
   const graphRetry = byId("atlas-graph-retry");
   const graphDetail = byId("atlas-graph-detail");
   const graphEvidence = byId("atlas-graph-evidence");
+  const sourceText = byId("atlas-source-text");
+  const sourceStatus = byId("atlas-source-status");
+  const sourceLocate = byId("atlas-source-locate");
+  const sourceVerify = byId("atlas-source-verify");
+  const sourceMatches = byId("atlas-source-matches");
+  const sourceExcerpt = byId("atlas-source-excerpt");
+  const edgeEndpoints = byId("atlas-edge-endpoints");
+  let sourceView = null;
+  let sourceOffsets = [];
+  let records = null;
+  let selection = null;
+  let selectionSerial = 0;
+  let sourceStale = false;
+  let rows = new Map();
   let selectedPath = null;
   let offset = 0;
   let generation = 0;
@@ -46,11 +60,25 @@
     graphHost.hidden = true;
     graphDetail.hidden = true;
     graphEvidence.textContent = "";
+    edgeEndpoints.replaceChildren();
     graphRetry.hidden = true;
     graphStatus.textContent = "Analyze a file to visualize its graph.";
   }
 
   function clearAnalysis() {
+    ++selectionSerial;
+    sourceView = null;
+    sourceOffsets = [];
+    sourceStale = false;
+    records = null;
+    selection = null;
+    rows.clear();
+    clearExcerpt();
+    sourceText.value = "";
+    sourceText.hidden = true;
+    sourceLocate.disabled = sourceVerify.disabled = true;
+    sourceMatches.replaceChildren();
+    sourceStatus.textContent = "Analyze a file to inspect its source.";
     snapshot = null;
     graphView = null;
     clearGraph();
@@ -78,9 +106,6 @@
     try {
       const api = await window.CodeAnalyzerSharedGraph.load();
       if (!active()) return;
-      const nodes = new Map(owner.nodes.map(record => [record.id, record]));
-      const edges = new Map(owner.edges.map(record => [record.id, record]));
-      const statements = new Map((data.provider_artifact.statements || []).map(record => [record.id, record]));
       graphHost.hidden = false;
       graphWorkbench = api.mountInteractiveGraphWorkbench(graphHost, view, {
         renderMode: "viewport", allowProgressiveRendering: true,
@@ -88,30 +113,27 @@
         onSelect: event => {
           if (!active() || event.view_id !== view.view_id ||
               event.source_revision !== view.source_revision || event.graph_role !== view.graph_role) return;
-          const record = event.kind === "node" ? nodes.get(event.id) :
-            event.kind === "edge" ? edges.get(event.id) : null;
-          if (!record) return;
-          const nodeEvidence = node => ({record: node, statement_text: statements.get(node?.statement_id)?.text});
-          const detail = event.kind === "node" ? nodeEvidence(record) : {
-            record, source: nodeEvidence(nodes.get(record.source)), target: nodeEvidence(nodes.get(record.target)),
-          };
-          graphEvidence.textContent = JSON.stringify({relative_path: data.relative_path,
-            source_sha256: data.source_sha256, ...detail}, null, 2);
-          graphDetail.hidden = false;
+          if (event.kind === "node" || event.kind === "edge") {
+            void selectRecord(event.kind, event.id, false);
+          }
         },
         onViewportChange: frame => {
-          if (active() && !frame.selection) {
-            graphDetail.hidden = true;
-            graphEvidence.textContent = "";
+          if (active() && !frame.selection && selection && selection.kind !== "diagnostic" && graphWorkbench) {
+            clearSelection();
           }
         },
       });
+      if (selection) {
+        if (selection.kind !== "diagnostic") graphWorkbench.viewer.select(selection.kind, selection.id, {emitSelection:false});
+        renderEvidence();
+      }
       graphStatus.textContent = `${view.nodes.length} nodes · ${view.edges.length} relationships · full supplied single-file graph. Candidate evidence only; not execution flow.`;
     } catch (error) {
       if (!active()) return;
       clearGraph();
       graphStatus.textContent = `Shared graph unavailable: ${error.message}. The structural table remains available.`;
       graphRetry.hidden = false;
+      if (selection) renderEvidence();
     }
   }
 
@@ -169,9 +191,209 @@
     parent.appendChild(span);
   }
 
+  // Parser offsets are Unicode code points in original decoded text. Textarea
+  // selection uses UTF-16 and normalizes CRLF / CR to LF. Keep every boundary.
+  function prepareSource(data) {
+    const view = data.source_view;
+    if (!view || view.relative_path !== snapshot.relative_path ||
+        view.source_sha256 !== snapshot.source_sha256 || typeof view.text !== "string") {
+      throw new Error("Source evidence does not match the analysis revision");
+    }
+    sourceView = view;
+    sourceOffsets = [0];
+    let length = 0, previousCR = false;
+    for (const char of view.text) {
+      if (!(previousCR && char === "\n")) length += char.length;
+      sourceOffsets.push(length);
+      previousCR = char === "\r";
+    }
+    sourceText.value = view.text.replace(/\r\n?/g, "\n");
+    sourceText.hidden = false;
+    sourceLocate.disabled = sourceVerify.disabled = false;
+    sourceStatus.textContent = `Analyzed snapshot · ${view.encoding} · ${view.relative_path}. Select a record or locate a source selection.`;
+    const artifact = snapshot.provider_artifact;
+    records = {
+      nodes: new Map(artifact.graph.nodes.map(n => [n.id, n])),
+      edges: new Map(artifact.graph.edges.map(e => [e.id, e])),
+      statements: new Map(artifact.statements.map(n => [n.id, n])),
+      diagnostics: artifact.diagnostics || [],
+    };
+  }
+
+  function bounds(span) {
+    const a = span?.start?.offset, b = span?.end?.offset;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < a || b >= sourceOffsets.length) return null;
+    return [sourceOffsets[a], sourceOffsets[b]];
+  }
+
+  function clearExcerpt() {
+    sourceExcerpt.textContent = "";
+    sourceExcerpt.hidden = true;
+  }
+
+  function highlight(span) {
+    const range = bounds(span);
+    if (!range) {
+      sourceStatus.textContent = "Revision verified; selected record has no valid source span.";
+      return;
+    }
+    sourceText.setSelectionRange(...range);
+    sourceExcerpt.textContent = sourceText.value.slice(...range);
+    sourceExcerpt.hidden = range[0] === range[1];
+    // Reveal the selected line without moving focus away from the graph.
+    const lineHeight = parseFloat(window.getComputedStyle?.(sourceText)?.lineHeight);
+    if (Number.isFinite(lineHeight)) sourceText.scrollTop = Math.max(0, (span.start.line - 2) * lineHeight);
+    sourceStatus.textContent = `Revision verified · ${sourceView.relative_path} · line ${span.start.line}, column ${span.start.column} to line ${span.end.line}, column ${span.end.column} (exclusive).`;
+  }
+
+  function rowId() {
+    if (!selection || selection.kind === "diagnostic") return null;
+    return selection.nodeId;
+  }
+
+  function updateRows() {
+    for (const [id, row] of rows) row.setAttribute("aria-selected", String(id === rowId()));
+  }
+
+  function clearSelection() {
+    ++selectionSerial;
+    selection = null;
+    nodeDetail.replaceChildren();
+    graphDetail.hidden = true;
+    graphEvidence.textContent = "";
+    edgeEndpoints.replaceChildren();
+    sourceMatches.replaceChildren();
+    clearExcerpt();
+    sourceText.setSelectionRange(0, 0);
+    updateRows();
+    if (sourceView && !sourceStale) sourceStatus.textContent = "Analyzed snapshot. Select a record to verify and locate its source.";
+  }
+
+  function renderEvidence() {
+    if (!selection || !records) return;
+    const {kind, id, nodeId} = selection;
+    const node = records.nodes.get(nodeId);
+    const nodeEvidence = record => ({record, statement_text: records.statements.get(record?.statement_id)?.text});
+    let detail;
+    edgeEndpoints.replaceChildren();
+    if (kind === "edge") {
+      const record = records.edges.get(id);
+      detail = {record, source: nodeEvidence(records.nodes.get(record.source)), target: nodeEvidence(records.nodes.get(record.target))};
+      for (const [label, endpoint] of [["Source", record.source], ["Target", record.target]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `Locate ${label.toLowerCase()} endpoint`;
+        const owner = snapshot;
+        button.addEventListener("click", () => {
+          if (snapshot === owner && selection?.kind === "edge" && selection.id === id) void selectRecord("edge", id, false, endpoint);
+        });
+        edgeEndpoints.appendChild(button);
+      }
+    } else if (kind === "diagnostic") detail = {diagnostic: records.diagnostics[id]};
+    else detail = nodeEvidence(node);
+    graphEvidence.textContent = JSON.stringify({relative_path: snapshot.relative_path,
+      source_sha256: snapshot.source_sha256, ...detail}, null, 2);
+    graphDetail.hidden = false;
+    nodeDetail.replaceChildren();
+    if (node) {
+      const summary = document.createElement("div");
+      summary.className = "atlas-overview-list";
+      addLine(summary, "File", snapshot.relative_path);
+      addLine(summary, "Kind", node.kind);
+      addLine(summary, "Name", node.name || node.id);
+      addLine(summary, "Candidate", node.id);
+      addLine(summary, "Interpretation", "unverified");
+      nodeDetail.appendChild(summary);
+    }
+    // Reveal selected row if the existing text filter hides it.
+    if (nodeId && !rows.has(nodeId) && nodeFilter.value && snapshot.items.some(item => item.id === nodeId)) {
+      nodeFilter.value = "";
+      showNodes();
+    }
+    updateRows();
+    const row = rows.get(nodeId);
+    // Scroll only the table, not the entire page away from the selected graph.
+    if (row && row.getBoundingClientRect && nodeList.getBoundingClientRect) {
+      const item = row.getBoundingClientRect(), viewport = nodeList.getBoundingClientRect();
+      if (item.top < viewport.top) nodeList.scrollTop += item.top - viewport.top;
+      else if (item.bottom > viewport.bottom) nodeList.scrollTop += item.bottom - viewport.bottom;
+    }
+  }
+
+  async function verifySelection(span, serial) {
+    const owner = snapshot, view = sourceView, current = generation;
+    const active = () => serial === selectionSerial && owner === snapshot && view === sourceView && current === generation;
+    if (!view || sourceStale) return;
+    sourceStatus.textContent = "Verifying source revision…";
+    clearExcerpt();
+    sourceText.setSelectionRange(0, 0);
+    try {
+      const data = await jsonRequest("/api/atlas/verify-source", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({path:view.relative_path, source_sha256:view.source_sha256}),
+      });
+      if (!active()) return;
+      if (data.relative_path !== view.relative_path || data.source_sha256 !== view.source_sha256) throw new Error("Mismatched source revision response");
+      if (span) highlight(span);
+      else sourceStatus.textContent = "Source revision verified. Select a record to locate its source.";
+    } catch (error) {
+      if (!active()) return;
+      // Fail closed even for transport failures: old evidence remains a labeled
+      // snapshot, not a claimed location in the current file. Reanalysis recovers.
+      sourceStale = true;
+      sourceLocate.disabled = sourceVerify.disabled = true;
+      sourceMatches.replaceChildren();
+      sourceText.hidden = true;
+      sourceStatus.textContent = `Source verification failed: ${error.message}. Existing results are historical; analyze again to navigate.`;
+      runStatus.textContent = "Source revision unverified. Graph, table and diagnostics are historical analysis results; analyze again.";
+    }
+  }
+
+  async function selectRecord(kind, id, syncGraph = true, endpoint = null) {
+    if (!records || !snapshot) return;
+    const record = kind === "node" ? records.nodes.get(id) : kind === "edge" ? records.edges.get(id) : records.diagnostics[id];
+    if (!record) return;
+    const nodeId = kind === "node" ? id : kind === "edge" ? (endpoint || record.source) : null;
+    const span = nodeId ? records.nodes.get(nodeId)?.span : record.span;
+    selection = {kind, id, nodeId, span};
+    const serial = ++selectionSerial;
+    if (syncGraph && kind !== "diagnostic") graphWorkbench?.viewer.select(kind, id, {emitSelection:false});
+    if (kind === "diagnostic") graphWorkbench?.viewer.overview();
+    sourceMatches.replaceChildren();
+    renderEvidence();
+    await verifySelection(span, serial);
+  }
+
+  function locateSource() {
+    if (!records || sourceStale) return;
+    const start = sourceText.selectionStart, end = sourceText.selectionEnd;
+    ++selectionSerial;
+    clearExcerpt();
+    sourceStatus.textContent = "Choose a matching record to verify its source revision.";
+    sourceMatches.replaceChildren();
+    const matches = [...records.nodes.values()].filter(node => {
+      const range = bounds(node.span);
+      if (!range) return false;
+      return start === end ? (range[0] <= start && start < range[1]) || (range[0] === range[1] && start === range[0]) : range[0] < end && range[1] > start;
+    });
+    if (matches.length === 1) { void selectRecord("node", matches[0].id); return; }
+    const note = document.createElement("span");
+    note.textContent = matches.length ? `${matches.length} overlapping records; choose one:` : "No graph record covers this source selection.";
+    sourceMatches.appendChild(note);
+    for (const node of matches) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${node.kind}: ${node.name || node.id} (${node.id})`;
+      const owner = snapshot;
+      button.addEventListener("click", () => { if (snapshot === owner) void selectRecord("node", node.id); });
+      sourceMatches.appendChild(button);
+    }
+  }
+
   function showNodes() {
     const data = snapshot;
     nodeList.replaceChildren();
+    rows.clear();
     if (!data) return;
     const term = nodeFilter.value.trim().toLowerCase();
     const entries = (data.items || []).filter(node =>
@@ -196,17 +418,10 @@
       link.textContent = node.start_line === node.end_line ? String(node.start_line) : `${node.start_line}–${node.end_line}`;
       link.title = "Inspect structural candidate";
       link.addEventListener("click", () => {
-        nodeDetail.replaceChildren();
-        const detail = document.createElement("div");
-        detail.className = "atlas-overview-list";
-        addLine(detail, "File", data.relative_path);
-        addLine(detail, "Lines", link.textContent);
-        addLine(detail, "Kind", node.kind);
-        addLine(detail, "Name", node.name);
-        addLine(detail, "Candidate", node.id);
-        addLine(detail, "Interpretation", node.confidence);
-        nodeDetail.appendChild(detail);
+        if (snapshot === data) void selectRecord("node", node.id);
       });
+      row.setAttribute("aria-selected", String(node.id === rowId()));
+      rows.set(node.id, row);
       linkCell.appendChild(link);
       row.appendChild(linkCell);
       for (const value of [node.kind, node.name, node.confidence]) {
@@ -238,6 +453,7 @@
       }
       snapshot = data.snapshot;
       graphView = data.graph_view;
+      prepareSource(data);
       const summary = document.createElement("div");
       summary.className = "atlas-overview-list";
       addLine(summary, "Provider", snapshot.provider_id);
@@ -249,15 +465,23 @@
       runStatus.textContent = `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
       diagnostics.replaceChildren();
       if (!snapshot.diagnostics.length) diagnostics.textContent = "No parser diagnostics for this file.";
-      for (const message of snapshot.diagnostics) {
+      for (const [index, message] of snapshot.diagnostics.entries()) {
         const p = document.createElement("p");
         p.textContent = message;
+        if (records.diagnostics[index]?.span) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "Locate diagnostic";
+          const owner = snapshot;
+          button.addEventListener("click", () => { if (snapshot === owner) void selectRecord("diagnostic", index); });
+          p.appendChild(button);
+        }
         diagnostics.appendChild(p);
       }
       showNodes();
       void showGraph(snapshot, graphView, current);
     } catch (error) {
-      if (current === generation) runStatus.textContent = error.message;
+      if (current === generation) { clearAnalysis(); runStatus.textContent = error.message; }
     } finally {
       if (current === generation) analyze.disabled = !selectedPath;
     }
@@ -269,15 +493,19 @@
   next.addEventListener("click", () => loadFiles(offset + pageSize));
   analyze.addEventListener("click", analyzeSelected);
   nodeFilter.addEventListener("input", showNodes);
+  sourceLocate.addEventListener("click", locateSource);
+  sourceVerify.addEventListener("click", () => void verifySelection(selection?.span, ++selectionSerial));
   graphRetry.addEventListener("click", () => {
     if (snapshot) void showGraph(snapshot, graphView, generation);
   });
-  window.addEventListener("pagehide", () => { ++generation; clearGraph(); });
+  window.addEventListener("pagehide", () => { ++generation; clearExcerpt(); clearGraph(); });
   window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
     analyze.disabled = !selectedPath;
-    if (snapshot) void showGraph(snapshot, graphView, generation);
-    else if (!selectedPath) void loadFiles(offset);
+    if (snapshot) {
+      void showGraph(snapshot, graphView, generation);
+      void verifySelection(selection?.span, ++selectionSerial);
+    } else if (!selectedPath) void loadFiles(offset);
     else runStatus.textContent = `Selected: ${selectedPath}. Run structural analysis.`;
   });
   // Active repository changes force document reload via repository_session.js.
