@@ -262,10 +262,51 @@
             <details id="atlas-group-relationships" hidden>
               <summary>Common relationship evidence</summary>
               <p id="atlas-group-relationship-summary" class="muted"></p>
+              <div class="atlas-relationship-filters">
+                <label for="atlas-rel-kind">Relationship type</label>
+                <select id="atlas-rel-kind">
+                  <option value="">All types</option>
+                  <option value="declaration">Declaration</option>
+                  <option value="reference">Reference</option>
+                  <option value="call">Call</option>
+                  <option value="dependency">Dependency</option>
+                  <option value="resource_association">Resource association</option>
+                  <option value="control_transfer">Control transfer</option>
+                </select>
+                <label for="atlas-rel-status">Exact evidence status (optional)</label>
+                <input id="atlas-rel-status" type="text" placeholder="unique_candidate">
+                <label for="atlas-rel-facet">Exact facet (optional)</label>
+                <input id="atlas-rel-facet" type="text" placeholder="cross_file_dependency_candidate">
+                <label for="atlas-rel-source-path">Source path (record browser only)</label>
+                <input id="atlas-rel-source-path" type="text" placeholder="programs/main.as">
+                <label for="atlas-rel-target-path">Target path (record browser only)</label>
+                <input id="atlas-rel-target-path" type="text" placeholder="programs/setup.as">
+              </div>
               <button id="atlas-group-relationship-prev" type="button">Previous</button>
               <button id="atlas-group-relationship-next" type="button">Next</button>
               <span id="atlas-group-relationship-page" role="status"></span>
               <pre id="atlas-group-relationship-evidence"></pre>
+              <h5>Indexed relationship traversal</h5>
+              <p class="muted">File traversal uses cross-file dependency candidates only. Node traversal follows exact graph endpoints, including syntax and control transfer evidence. Neither establishes runtime execution. The type, status and facet filters above apply; the source and target path filters apply only to the record browser.</p>
+              <label for="atlas-rel-level">Traversal level</label>
+              <select id="atlas-rel-level"><option value="file">File candidates</option><option value="node">Exact graph node IDs</option></select>
+              <label for="atlas-rel-operation">Operation</label>
+              <select id="atlas-rel-operation"><option value="neighborhood">Neighborhood</option><option value="path">Shortest directed evidence path</option><option value="cycles">Cyclic components</option></select>
+              <label for="atlas-rel-seed">Start path or graph node ID</label>
+              <input id="atlas-rel-seed" type="text">
+              <label for="atlas-rel-target">Destination (path operation)</label>
+              <input id="atlas-rel-target" type="text">
+              <label for="atlas-rel-direction">Neighborhood direction</label>
+              <select id="atlas-rel-direction"><option value="outgoing">Outgoing</option><option value="incoming">Incoming</option><option value="both">Both</option></select>
+              <label for="atlas-rel-depth">Neighborhood hops (blank = all reachable)</label>
+              <input id="atlas-rel-depth" type="number" min="0" step="1">
+              <label><input id="atlas-rel-historical" type="checkbox"> Explicitly allow historical or partial indexed evidence</label>
+              <button id="atlas-rel-run" type="button">Traverse indexed relationships</button>
+              <p id="atlas-rel-result-status" role="status" class="muted"></p>
+              <button id="atlas-rel-prev" type="button" disabled>Previous result page</button>
+              <button id="atlas-rel-next" type="button" disabled>Next result page</button>
+              <div id="atlas-rel-result-links"></div>
+              <pre id="atlas-rel-result"></pre>
             </details>
             <div id="atlas-group-files" class="atlas-file-list"></div>
             <section id="atlas-system-panel" class="atlas-graph-panel" aria-label="Group graph" hidden>

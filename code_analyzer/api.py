@@ -136,6 +136,10 @@ class CodeAnalyzer:
         """Query normalized relationship occurrences for a retained group revision."""
         return self._source_index().lookup_relationships(revision, **filters)
 
+    def traverse_relationship_evidence(self, revision: str, **filters) -> dict:
+        """Traverse retained evidence, not resolved runtime dependencies."""
+        return self._source_index().traverse_relationships(revision, **filters)
+
     def lookup_group_evidence(self, revision: str, **filters) -> dict:
         return self._source_index().lookup_group(revision, **filters)
 

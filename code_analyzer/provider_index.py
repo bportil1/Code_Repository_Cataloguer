@@ -40,6 +40,21 @@ CREATE TABLE IF NOT EXISTS provider_relationships (
  PRIMARY KEY(revision,id),
  FOREIGN KEY(revision,source_id) REFERENCES provider_files(revision,source_id) ON DELETE CASCADE,
  FOREIGN KEY(revision,lens,source_node) REFERENCES provider_nodes(revision,lens,id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS provider_relationship_targets (
+ revision TEXT NOT NULL, relationship_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+ source_id TEXT NOT NULL, lens TEXT NOT NULL, node_id TEXT NOT NULL,
+ PRIMARY KEY(revision,relationship_id,ordinal),
+ FOREIGN KEY(revision,relationship_id) REFERENCES provider_relationships(revision,id) ON DELETE CASCADE,
+ FOREIGN KEY(revision,source_id) REFERENCES provider_files(revision,source_id) ON DELETE CASCADE,
+ FOREIGN KEY(revision,lens,node_id) REFERENCES provider_nodes(revision,lens,id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS provider_relationship_facets (
+ revision TEXT NOT NULL, relationship_id TEXT NOT NULL, facet TEXT NOT NULL,
+ PRIMARY KEY(revision,relationship_id,facet),
+ FOREIGN KEY(revision,relationship_id) REFERENCES provider_relationships(revision,id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS provider_relationship_target_node ON provider_relationship_targets(revision,node_id,relationship_id);
+CREATE INDEX IF NOT EXISTS provider_relationship_target_file ON provider_relationship_targets(revision,source_id,relationship_id);
+CREATE INDEX IF NOT EXISTS provider_relationship_source_node ON provider_relationships(revision,source_node,kind);
+CREATE INDEX IF NOT EXISTS provider_relationship_facet ON provider_relationship_facets(revision,facet,relationship_id);
 CREATE INDEX IF NOT EXISTS provider_relationships_kind ON provider_relationships(revision,kind,status);
 CREATE INDEX IF NOT EXISTS provider_relationships_source ON provider_relationships(revision,source_id);
 CREATE INDEX IF NOT EXISTS provider_nodes_kind ON provider_nodes(revision, lens, kind, name);
@@ -148,7 +163,7 @@ def record_group(index, group):
         conn.execute('DELETE FROM provider_revisions WHERE revision=?', (revision,))
         conn.execute('INSERT INTO provider_revisions VALUES (?,?,?,?,?,?,?,?,?)',
                      (revision, INDEX_SCHEMA, group['repository_id'], _json(manifest), _json(_options(index)),
-                      _json({'dialect': group.get('dialect'), 'relationship_evidence': {k: v for k, v in relationships.items() if k != 'records'}, **({
+                      _json({'dialect': group.get('dialect'), 'relationship_traversal_index': 1, 'relationship_evidence': {k: v for k, v in relationships.items() if k != 'records'}, **({
                           'cross_file_policy': cross['policy'], 'cross_file_summary': cross['summary'],
                           'cross_file_coverage': cross['coverage']} if cross is not None else {})}), int(group['complete']), int(group['membership_current']), _json(group['counts'])))
         conn.executemany('INSERT INTO provider_files VALUES (?,?,?,?,?,?,?,?,?,?)', file_rows)
@@ -220,6 +235,11 @@ def record_group(index, group):
                 yield (revision, record['id'], source['source_id'], source['lens'], source['graph_node_id'],
                        record['kind'], record['status'], _json(record))
         conn.executemany('INSERT INTO provider_relationships VALUES (?,?,?,?,?,?,?,?)', relationship_rows())
+        conn.executemany('INSERT INTO provider_relationship_targets VALUES (?,?,?,?,?,?)',
+                         ((revision, r['id'], i, ep['source_id'], ep['lens'], ep['graph_node_id'])
+                          for r in relationships['records'] for i, ep in enumerate(r['targets'])))
+        conn.executemany('INSERT INTO provider_relationship_facets VALUES (?,?,?)',
+                         ((revision, r['id'], facet) for r in relationships['records'] for facet in set(r['facets'])))
     return {'schema': INDEX_SCHEMA, 'state': 'indexed', 'revision': revision,
             'relationships': relationships['summary']['record_count'],
             'files': len(files), 'nodes': node_count, 'edges': edge_count, 'complete': group['complete']}
@@ -329,30 +349,93 @@ def lookup_group(index, revision, *, collection='nodes', lens=None, language=Non
                 'offset': offset, 'items': [_unpack(row) for row in rows]}
 
 
-def lookup_relationships(index, revision, *, kind=None, status=None, path=None, record_id=None,
-                         limit=100, offset=0, allow_historical=False):
-    revision = _revision(revision)
-    limit, offset = _page(limit, offset)
+def _relationship_context(index, conn, revision, allow_historical, *, require_traversal=False):
     if type(allow_historical) is not bool:
         raise ValueError('allow_historical must be boolean')
+    row = _get_revision(index, conn, revision)
+    configuration = json.loads(row['configuration_json'])
+    metadata = configuration.get('relationship_evidence')
+    if not metadata or metadata.get('schema') != RELATIONSHIP_SCHEMA:
+        raise SourceIndexError('Revision predates relationship indexing; reanalyze source scope')
+    if require_traversal and configuration.get('relationship_traversal_index') != 1:
+        raise SourceIndexError('Revision predates relationship traversal indexing; reanalyze source scope')
+    freshness = _status(index, conn, row)
+    if freshness['state'] != 'current' and not allow_historical:
+        raise SourceIndexError(f"Group index is {freshness['state']}; reanalyze or explicitly request historical evidence")
+    return metadata, freshness
+
+
+def _relationship_query(revision, *, kind=None, status=None, path=None, record_id=None,
+                        source_node=None, target_node=None, target_path=None, facet=None,
+                        language=None, basis=None):
     clauses, args = ['r.revision=?'], [revision]
-    for column, value in [('r.kind', kind), ('r.status', status), ('f.path', path), ('r.id', record_id)]:
+    for column, value in [('r.kind', kind), ('r.status', status), ('f.path', path), ('r.id', record_id),
+                          ('r.source_node', source_node), ('f.language', language),
+                          ("json_extract(r.evidence_json, '$.basis')", basis)]:
         if value is not None:
             if not isinstance(value, str):
                 raise ValueError('Relationship filters must be strings')
             clauses.append(column + '=?'); args.append(value)
-    base = (' FROM provider_relationships r JOIN provider_files f ON f.revision=r.revision '
-            'AND f.source_id=r.source_id WHERE ' + ' AND '.join(clauses))
+    target_filters = []
+    for column, value in [('t.node_id', target_node), ('tf.path', target_path)]:
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValueError('Relationship filters must be strings')
+            target_filters.append(column + '=?'); args.append(value)
+    if target_filters:
+        clauses.append('EXISTS (SELECT 1 FROM provider_relationship_targets t JOIN provider_files tf '
+                       'ON tf.revision=t.revision AND tf.source_id=t.source_id '
+                       'WHERE t.revision=r.revision AND t.relationship_id=r.id AND ' + ' AND '.join(target_filters) + ')')
+    if facet is not None:
+        if not isinstance(facet, str):
+            raise ValueError('Relationship filters must be strings')
+        clauses.append('EXISTS (SELECT 1 FROM provider_relationship_facets x WHERE x.revision=r.revision '
+                       'AND x.relationship_id=r.id AND x.facet=?)'); args.append(facet)
+    return (' FROM provider_relationships r JOIN provider_files f ON f.revision=r.revision '
+            'AND f.source_id=r.source_id WHERE ' + ' AND '.join(clauses)), args
+
+
+def lookup_relationships(index, revision, *, kind=None, status=None, path=None, record_id=None,
+                         source_node=None, target_node=None, target_path=None, facet=None,
+                         language=None, basis=None, limit=100, offset=0, allow_historical=False):
+    revision = _revision(revision)
+    limit, offset = _page(limit, offset)
+    base, args = _relationship_query(revision, kind=kind, status=status, path=path, record_id=record_id,
+                                     source_node=source_node, target_node=target_node, target_path=target_path,
+                                     facet=facet, language=language, basis=basis)
     with index._read() as conn:
-        row = _get_revision(index, conn, revision)
-        metadata = json.loads(row['configuration_json']).get('relationship_evidence')
-        if not metadata or metadata.get('schema') != RELATIONSHIP_SCHEMA:
-            raise SourceIndexError('Revision predates relationship indexing; reanalyze source scope')
-        freshness = _status(index, conn, row)
-        if freshness['state'] != 'current' and not allow_historical:
-            raise SourceIndexError(f"Group index is {freshness['state']}; reanalyze or explicitly request historical evidence")
+        metadata, freshness = _relationship_context(index, conn, revision, allow_historical,
+            require_traversal=any(v is not None for v in (target_node, target_path, facet)))
         total = conn.execute('SELECT COUNT(*)' + base, args).fetchone()[0]
         rows = conn.execute('SELECT r.evidence_json' + base + ' ORDER BY f.path,r.id LIMIT ? OFFSET ?',
                             [*args, limit, offset])
         return {**metadata, 'status': freshness, 'total': total, 'limit': limit, 'offset': offset,
                 'items': [json.loads(r[0]) for r in rows]}
+
+
+def traverse_relationships(index, revision, *, level='file', operation='neighborhood', seed=None,
+                           target=None, direction='outgoing', depth=None, kind=None, status=None,
+                           facet=None, language=None, basis=None, limit=100, offset=0, allow_historical=False):
+    from .relationship_traversal import traverse
+    revision = _revision(revision)
+    limit, offset = _page(limit, offset)
+    if level not in ('node', 'file'):
+        raise ValueError('Invalid traversal level')
+    base, args = _relationship_query(revision, kind=kind, status=status, facet=facet, language=language, basis=basis)
+    with index._read() as conn:
+        metadata, freshness = _relationship_context(index, conn, revision, allow_historical, require_traversal=True)
+        for endpoint in (seed, target):
+            if endpoint is None:
+                continue
+            if not isinstance(endpoint, str) or not endpoint:
+                raise ValueError('Expected a nonempty endpoint identity')
+            sql = ('SELECT 1 FROM provider_files WHERE revision=? AND path=?' if level == 'file' else
+                   'SELECT 1 FROM provider_nodes WHERE revision=? AND id=?')
+            if conn.execute(sql, (revision, endpoint)).fetchone() is None:
+                raise ValueError('Endpoint is not present in the indexed revision')
+        rows = conn.execute('SELECT r.evidence_json' + base + ' ORDER BY r.id', args)
+        result = traverse((json.loads(r[0]) for r in rows), level=level, operation=operation,
+                          seed=seed, target=target, direction=direction, depth=depth, limit=limit, offset=offset)
+        return {**result, 'analysis_revision': revision, 'status': freshness,
+                'scope_coverage': metadata['scope_coverage'],
+                'filters': {'kind': kind, 'status': status, 'facet': facet, 'language': language, 'basis': basis}}

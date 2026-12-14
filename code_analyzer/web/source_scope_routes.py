@@ -43,6 +43,8 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
                 result = source_index.group_status(**params)
             elif action == 'relationships':
                 result = source_index.lookup_relationships(**params)
+            elif action == 'traverse':
+                result = source_index.traverse_relationships(**params)
             elif action == 'lookup':
                 result = source_index.lookup_group(**params)
             else:

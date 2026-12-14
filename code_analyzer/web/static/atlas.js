@@ -104,6 +104,95 @@
   const relationshipNext = byId("atlas-group-relationship-next");
   const relationshipPage = byId("atlas-group-relationship-page");
   let relationshipOffset = 0;
+  const rel = name => byId(`atlas-rel-${name}`);
+  const relationshipFilters = ["kind", "status", "facet", "source-path", "target-path"];
+  const traversalFields = ["level", "operation", "seed", "target", "direction", "depth", "historical"];
+  const relValue = name => {
+    const value = rel(name)?.value || "";
+    return ["source-path", "target-path", "seed", "target"].includes(name) ? value : value.trim();
+  };
+  let traversalSerial = 0, traversalPage = null, traversalRequest = null;
+  function filteredRelationships() {
+    const records = groupResult?.relationship_evidence?.records || [];
+    const kind = relValue("kind"), status = relValue("status"), facet = relValue("facet");
+    const source = relValue("source-path"), target = relValue("target-path");
+    return records.filter(r => (!kind || r.kind === kind) && (!status || r.status === status) &&
+      (!facet || r.facets.includes(facet)) && (!source || r.source.path === source) &&
+      (!target || r.targets.some(t => t.path === target)));
+  }
+  function clearTraversal() {
+    ++traversalSerial; traversalPage = traversalRequest = null;
+    for (const name of ["result-status", "result"]) if (rel(name)) rel(name).textContent = "";
+    rel("result-links")?.replaceChildren();
+    for (const name of ["prev", "next"]) if (rel(name)) rel(name).disabled = true;
+  }
+  async function runTraversal(offset = 0) {
+    const group = groupResult;
+    if (!group) return;
+    const serial = ++traversalSerial;
+    const active = () => serial === traversalSerial && groupResult === group;
+    const level = relValue("level") || "file", operation = relValue("operation") || "neighborhood";
+    const request = {action:"traverse", revision:group.analysis_revision, level, operation,
+      allow_historical:!!rel("historical")?.checked, limit:100, offset};
+    for (const key of ["kind", "status", "facet"]) if (relValue(key)) request[key] = relValue(key);
+    if (operation !== "cycles") request.seed = relValue("seed");
+    if (operation === "path") request.target = relValue("target");
+    if (operation === "neighborhood") {
+      request.direction = relValue("direction") || "outgoing";
+      if (relValue("depth")) request.depth = Number(relValue("depth"));
+    }
+    traversalRequest = request;
+    traversalPage = null;
+    rel("result-links").replaceChildren(); rel("result").textContent = "";
+    rel("prev").disabled = rel("next").disabled = true;
+    rel("result-status").textContent = "Querying local revision…";
+    try {
+      const data = await jsonRequest("/api/source-index/group-query", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify(request)});
+      if (!active()) return;
+      if (data.schema !== "code-analyzer.relationship-traversal@1" || data.analysis_revision !== group.analysis_revision ||
+          data.status?.revision !== group.analysis_revision || data.operation !== operation || data.level !== level ||
+          data.offset !== offset || !Array.isArray(data.items)) throw new Error("Invalid or mismatched traversal response");
+      traversalPage = data;
+      const outcome = operation === "path" ? (data.found ? `Shortest evidence path: ${data.distance} links.` : "No recorded directed path.") :
+        operation === "cycles" ? `${data.cycle_component_count} cyclic components.` : `${data.reached_node_count} reached endpoints.`;
+      rel("result-status").textContent = `${data.status.state} index · ${data.scope_coverage} coverage. ${outcome} ` +
+        `${data.total ? offset + 1 : 0}–${Math.min(data.total,offset+data.items.length)} of ${data.total}. ` + data.limitations.join(" ");
+      rel("result").textContent = JSON.stringify(data.items,null,2);
+      rel("prev").disabled = offset === 0;
+      rel("next").disabled = offset + data.limit >= data.total;
+      // Use retained group records for navigation, not untrusted endpoint spans.
+      // Historical results are readable but not offered as current source links.
+      if (data.status.state === "current") for (const link of data.items) {
+        if (!link.source || !link.target) continue;
+        const line = document.createElement("div");
+        for (const [role, endpoint] of [["Source",link.source],["Target",link.target]]) {
+          const row = group.files.find(f => f.source_id === endpoint.source_id && f.path === endpoint.path &&
+            f.status === "analyzed" && f.source_sha256 === endpoint.source_sha256);
+          if (!row || !fileLens[endpoint.lens]) continue;
+          const mapping = group.graphs?.[endpoint.lens]?.evidence?.find(m => m.id === endpoint.graph_node_id &&
+            m.source_id === endpoint.source_id && m.local_id === endpoint.local_id);
+          if (!mapping) continue;
+          const button = document.createElement("button"); button.type = "button";
+          button.textContent = `${role}: ${endpoint.path} · ${endpoint.name || endpoint.local_id}`;
+          button.addEventListener("click", () => {
+            if (active()) openGroupFile(group,row,fileLens[endpoint.lens],{kind:"node",id:endpoint.local_id},true);
+          }); line.appendChild(button);
+        }
+        rel("result-links").appendChild(line);
+      }
+    } catch (error) {
+      if (active()) rel("result-status").textContent = error.message;
+    }
+  }
+  for (const name of relationshipFilters) for (const event of ["input","change"]) rel(name)?.addEventListener(event, () => {
+    relationshipOffset = 0; clearTraversal(); renderRelationships();
+  });
+  for (const name of traversalFields) for (const event of ["input","change"]) rel(name)?.addEventListener(event, clearTraversal);
+  rel("run")?.addEventListener("click", () => void runTraversal());
+  rel("prev")?.addEventListener("click", () => { if (traversalPage && traversalRequest) void runTraversal(Math.max(0,traversalRequest.offset-100)); });
+  rel("next")?.addEventListener("click", () => { if (traversalPage && traversalRequest && !rel("next").disabled) void runTraversal(traversalRequest.offset+100); });
+
   function renderRelationships() {
     if (!relationshipPanel || !relationshipEvidence || !relationshipSummary || !relationshipPage || !relationshipPrev || !relationshipNext) return;
     const data = groupResult?.relationship_evidence;
@@ -115,18 +204,19 @@
       relationshipSummary.textContent = relationshipEvidence.textContent = relationshipPage.textContent = "";
       return;
     }
-    const total = data.records.length;
-    relationshipSummary.textContent = `${total} records · ${data.scope_coverage} scope coverage. ` +
+    const filtered = filteredRelationships();
+    const total = filtered.length;
+    relationshipSummary.textContent = `${total} matching of ${data.records.length} records · ${data.scope_coverage} scope coverage. ` +
       Object.entries(data.summary.kinds).map(([k,v]) => `${k}: ${v}`).join(" · ") +
       ". " + data.limitations.join(" ");
     relationshipPrev.disabled = relationshipOffset === 0;
     relationshipNext.disabled = relationshipOffset + 100 >= total;
     relationshipPage.textContent = `${total ? relationshipOffset + 1 : 0}–${Math.min(total, relationshipOffset + 100)} of ${total}`;
-    relationshipEvidence.textContent = relationshipPanel.open ? JSON.stringify(data.records.slice(relationshipOffset, relationshipOffset + 100), null, 2) : "";
+    relationshipEvidence.textContent = relationshipPanel.open ? JSON.stringify(filtered.slice(relationshipOffset, relationshipOffset + 100), null, 2) : "";
   }
   relationshipPanel?.addEventListener("toggle", renderRelationships);
   relationshipPrev?.addEventListener("click", () => { relationshipOffset = Math.max(0, relationshipOffset - 100); renderRelationships(); });
-  relationshipNext?.addEventListener("click", () => { if (relationshipOffset + 100 < (groupResult?.relationship_evidence?.records?.length || 0)) relationshipOffset += 100; renderRelationships(); });
+  relationshipNext?.addEventListener("click", () => { if (relationshipOffset + 100 < filteredRelationships().length) relationshipOffset += 100; renderRelationships(); });
 
   const systemPanel = byId("atlas-system-panel");
   const systemMode = byId("atlas-system-mode");
@@ -386,6 +476,8 @@
       clearAnalysis();
     }
     groupResult = null;
+    clearTraversal();
+    if (rel("historical")) rel("historical").checked = false;
     relationshipOffset = 0;
     renderRelationships();
     groupPanel.hidden = true;

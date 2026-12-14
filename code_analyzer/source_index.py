@@ -153,6 +153,10 @@ class SourceIndex:
         from .provider_index import lookup_relationships
         return lookup_relationships(self, revision, **filters)
 
+    def traverse_relationships(self, revision: str, **filters) -> dict:
+        from .provider_index import traverse_relationships
+        return traverse_relationships(self, revision, **filters)
+
     def lookup_group(self, revision: str, *, collection: str = 'nodes', **filters) -> dict:
         from .provider_index import lookup_group
         return lookup_group(self, revision, collection=collection, **filters)

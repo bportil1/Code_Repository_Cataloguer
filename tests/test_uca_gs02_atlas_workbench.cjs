@@ -844,3 +844,51 @@ test('common relationship evidence pages are revision-scoped and clear with grou
   assert.equal(h.el('group-relationships').hidden,true);
   assert.equal(h.el('group-relationship-evidence').textContent,'');
 });
+
+test('relationship filters and indexed traversal retain original endpoint evidence', async()=>{
+  const data=systemFixture('atlas'), h=await harness();await loadSystem(h,data);
+  h.loads[0].resolve(h.api);await flush();
+  h.el('group-relationships').open=true;h.el('group-relationships').fire('toggle');
+  h.el('rel-kind').value='call';h.el('rel-kind').fire('change');
+  h.el('rel-target-path').value='b.as';h.el('rel-target-path').fire('input');
+  const records=JSON.parse(h.el('group-relationship-evidence').textContent);
+  assert.equal(records.length,2);assert.ok(records.every(r=>r.targets.length===2));
+  const source=records[0].source,target=records[0].targets.find(t=>t.path==='b.as');
+  h.el('rel-seed').value='a.as';h.el('rel-direction').value='outgoing';h.el('rel-depth').value='1';
+  h.el('rel-run').fire('click');await flush();
+  const req=h.requests[2];assert.equal(req.url,'/api/source-index/group-query');
+  assert.equal(req.revision,data.analysis_revision);assert.equal(req.kind,'call');assert.equal(req.depth,1);
+  assert.equal(req.seed,'a.as');assert.equal(req.target_path,undefined);
+  const payload={schema:'code-analyzer.relationship-traversal@1',analysis_revision:data.analysis_revision,
+    status:{revision:data.analysis_revision,state:'current'},scope_coverage:'complete',operation:'neighborhood',level:'file',
+    offset:0,limit:100,total:101,reached_node_count:3,limitations:['Evidence only.'],items:[{source,target}]};
+  req.resolve(response(payload));await flush();
+  assert.match(h.el('rel-result-status').textContent,/current index.*3 reached/);
+  const buttons=h.el('rel-result-links').children[0].children;assert.equal(buttons.length,2);
+  buttons[1].fire('click');await flush();assert.equal(h.verifications[0].path,'b.as');
+  h.loads[1].resolve(h.api);await h.verified(0);assert.equal(h.el('source-excerpt').textContent,'A');
+  h.el('rel-next').fire('click');await flush();assert.equal(h.requests[3].offset,100);
+  // A filter change invalidates a pending page and any old source actions.
+  h.el('rel-status').value='unique_candidate';h.el('rel-status').fire('input');
+  h.requests[3].resolve(response({...payload,offset:100}));await flush();
+  assert.equal(h.el('rel-result').textContent,'');buttons[1].fire('click');assert.equal(h.verifications.length,1);
+  assert.equal(JSON.parse(h.el('group-relationship-evidence').textContent).length,0);
+});
+
+test('traversal historical access is explicit and stale group responses are discarded',async()=>{
+  const data=systemFixture('atlas'),h=await harness();await loadSystem(h,data);
+  h.el('rel-seed').value='a.as';h.el('rel-run').fire('click');await flush();
+  assert.equal(h.requests[2].allow_historical,false);
+  h.requests[2].resolve({ok:false,json:async()=>({error:'Group index is stale'})});await flush();
+  assert.match(h.el('rel-result-status').textContent,/stale/);
+  h.el('rel-historical').checked=true;h.el('rel-historical').fire('change');h.el('rel-run').fire('click');await flush();
+  assert.equal(h.requests[3].allow_historical,true);
+  const record=data.relationship_evidence.records.find(r=>r.kind==='call'&&r.targets.length);
+  const payload={schema:'code-analyzer.relationship-traversal@1',analysis_revision:data.analysis_revision,
+    status:{revision:data.analysis_revision,state:'stale'},scope_coverage:'complete',operation:'neighborhood',level:'file',
+    offset:0,limit:100,total:1,reached_node_count:2,limitations:[],items:[{source:record.source,target:record.targets[0]}]};
+  h.requests[3].resolve(response(payload));await flush();
+  assert.equal(h.el('rel-result-links').children.length,0);assert.match(h.el('rel-result-status').textContent,/stale index/);
+  h.el('rel-run').fire('click');await flush();h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
+  h.requests[4].resolve(response(payload));await flush();assert.equal(h.el('rel-result').textContent,'');
+});
