@@ -6,6 +6,7 @@ IEEE standard or a vendor language. All settings are local to one analysis.
 from __future__ import annotations
 
 from .analysis import AnalysisConfig
+from .flow_config import flow_config_from_dict
 from .lexer import LexerConfig
 from .hierarchy import BlockRule, DEFAULT_BLOCK_RULES
 from .parser import ParseConfig
@@ -13,7 +14,7 @@ from .semantics import SymbolConfig, CANDIDATE_DECLARATIONS, CANDIDATE_REFERENCE
 
 _PRESETS = {"dollar": ("$",), "semicolon": (";",), "mixed": ("$", ";")}
 _FIELDS = {"profile", "terminators", "line_comments", "block_comments",
-           "doubled_quote_escape", "backslash_quote_escape", "strict", "block_rules", "symbols"}
+           "doubled_quote_escape", "backslash_quote_escape", "strict", "block_rules", "symbols", "control_flow"}
 
 
 def _strings(value, label: str) -> tuple[str, ...]:
@@ -93,4 +94,5 @@ def analysis_config_from_dialect(data: dict | None = None) -> AnalysisConfig:
             raise ValueError("block_rules must be an array of {opener, closer} objects")
         rules = tuple(BlockRule(**rule) for rule in raw)
     return AnalysisConfig(lexer=lexer, parser=parser, block_rules=rules,
-                          symbols=_symbol_config(data.get("symbols", {})))
+                          symbols=_symbol_config(data.get("symbols", {})),
+                          control_flow=flow_config_from_dict(data.get("control_flow"), rules))

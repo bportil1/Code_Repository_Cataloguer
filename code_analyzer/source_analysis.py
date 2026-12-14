@@ -28,11 +28,19 @@ def atlas_syntax_response(relative, root, config):
     candidate_view = atlas_graph_view(snapshot)
     views = syntax_analysis_views(snapshot["provider_artifact"]["structural_ast"],
         relative_path=snapshot["relative_path"], source_revision=candidate_view["source_revision"])
-    return {"ok": True, "snapshot": snapshot,
+    response = {"ok": True, "snapshot": snapshot,
                     "graph_view": candidate_view, **views,
                     "source_view": {"relative_path": snapshot["relative_path"],
                                     "source_sha256": snapshot["source_sha256"],
                                     "encoding": encoding, "text": text}}
+
+    if config is not None and config.control_flow is not None:
+        from .language_providers.atlas_control_flow import build_atlas_control_flow
+        from .control_flow import attach_control_flow
+        flow = build_atlas_control_flow(snapshot['provider_artifact'], config.control_flow,
+                                        source_revision=views['ast_graph_view']['source_revision'])
+        response = attach_control_flow(response, flow)
+    return response
 
 
 def python_syntax_response(relative, root, *, include_control_flow=True):

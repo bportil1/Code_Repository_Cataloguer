@@ -1054,18 +1054,19 @@
       addLine(summary, "Nodes without independent location", tree.summary.context_only_count);
       addLine(summary, "Python runtime", tree.configuration.python_version);
       addLine(summary, "Execution verified", "No");
-      if (flow) {
-        addLine(summary, "Control flow regions", flow.regions.length);
-        addLine(summary, "Control flow nodes", flow.nodes.length);
-        addLine(summary, "Control flow transfers", flow.edges.length);
-        coverageDetail.textContent = JSON.stringify({control_flow: {
-          configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations,
-        }}, null, 2);
-        coveragePanel.hidden = false;
-      }
     } else {
       addLine(summary, "Grammar verified", "No");
       addLine(summary, "Hardware semantics verified", "No");
+    }
+    if (flow) {
+      addLine(summary, "Control flow regions", flow.regions.length);
+      addLine(summary, "Control flow nodes", flow.nodes.length);
+      addLine(summary, "Control flow transfers", flow.edges.length);
+      const flowDetail = {configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations};
+      coverageDetail.textContent = JSON.stringify(requestedLanguage === "atlas"
+        ? {configuration, coverage, grammar_register:artifact.grammar_register, control_flow:flowDetail}
+        : {control_flow:flowDetail}, null, 2);
+      coveragePanel.hidden = false;
     }
     overview.replaceChildren(summary);
     runStatus.textContent = requestedLanguage === "python"

@@ -14,6 +14,7 @@ from typing import Any
 
 from .ast import StatementNode
 from .lexer import LexerConfig
+from .flow_config import FlowConfig
 from .hierarchy import BlockRule, DEFAULT_BLOCK_RULES, SyntaxHierarchy, build_hierarchy, validate_block_rules
 from .grammar_coverage import grammar_register, structural_coverage
 from .operations import ExtractionConfig, extract_source, extract_file, _flatten, _significant
@@ -34,6 +35,7 @@ class AnalysisConfig:
     symbols: SymbolConfig = field(default_factory=SymbolConfig)
 
     block_rules: tuple[BlockRule, ...] = DEFAULT_BLOCK_RULES
+    control_flow: FlowConfig | None = None
 
     def __post_init__(self) -> None:
         self.parser.validate_lexer(self.lexer)
@@ -148,6 +150,7 @@ class AnalysisResult:
                 ],
                 "symbols": self.config.symbols.to_dict(),
                 "block_rules": [asdict(rule) for rule in self.config.block_rules],
+                **({"control_flow": self.config.control_flow.to_dict()} if self.config.control_flow is not None else {}),
             },
             "coverage": structural_coverage(parsed, extraction.candidates),
             "grammar_register": grammar_register(),

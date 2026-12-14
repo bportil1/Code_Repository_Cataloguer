@@ -795,3 +795,33 @@ with tempfile.TemporaryDirectory() as folder:
   const record=JSON.parse(h.el('graph-evidence').textContent);
   assert.equal(record.target.syntax_anchor.kind,'Return');
 });
+
+test('opt-in ATLAS producer exposes candidate coverage and locates branch evidence', {skip:!fs.existsSync(sharedPath)}, async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const run=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile,runpy
+from pathlib import Path
+from code_analyzer.source_analysis import atlas_syntax_response
+from code_analyzer.language_providers._atlas_engine.dialect import analysis_config_from_dialect
+rules=runpy.run_path('tests/test_uca_gs17_atlas_control_flow.py')['DIALECT']
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); (root/'a.as').write_text('IF X$APPLY A$ELSE$APPLY B$END IF$')
+    print(json.dumps(atlas_syntax_response('a.as',root,analysis_config_from_dialect(rules))))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  const data=JSON.parse(run.stdout),flow=data.snapshot.provider_artifact.control_flow;
+  const h=await harness();assert.equal(h.el('mode-control').disabled,true);
+  h.el('dialect-options').value=JSON.stringify({control_flow:{statements:[{head:'APPLY',role:'fallthrough'}]}});
+  h.select(0);await h.run();assert.ok(h.requests[0].dialect.control_flow);
+  await h.complete(0,'a.as',data);assert.equal(h.el('mode-control').disabled,false);
+  assert.match(h.el('coverage').textContent,/no verified ATLAS grammar/i);
+  h.loads[0].resolve(h.api);await flush();
+  h.el('graph-mode').value='control';h.el('graph-mode').fire('change');await flush();
+  let real;h.loads[1].resolve({mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}});await flush();h.flushFrames();
+  assert.equal(real.viewer.coverage.rendered_nodes,flow.nodes.length);
+  const branch=flow.edges.find(e=>e.kind==='true');real.viewer.select('edge',branch.id);await h.verified(0);h.flushFrames();
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.certainty,'candidate');
+  h.el('edge-endpoints').children[1].fire('click');await h.verified(1);h.flushFrames();
+  assert.equal(h.el('source-excerpt').textContent,'APPLY A$');
+});
