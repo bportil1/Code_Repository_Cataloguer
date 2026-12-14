@@ -691,3 +691,76 @@ test('group record browser exposes records beyond its first presentation page',a
   h.el('system-records').children[0].fire('click');
   assert.equal(JSON.parse(h.el('system-evidence').textContent).file.path,'extra-100.as');
 });
+
+// GS-15 uses a deliberately supplied test-only CFG, never inferred from AST order.
+function controlFixture(group=false) {
+  const {spawnSync}=require('node:child_process');
+  const run=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile,sys,runpy
+from pathlib import Path
+from code_analyzer.source_analysis import python_syntax_response
+from code_analyzer.control_flow import attach_control_flow
+from code_analyzer.language_providers.inventory import resolve_source_scope
+from code_analyzer import group_analysis
+fixture=runpy.run_path('tests/test_uca_gs15_control_flow_contract.py')['example_flow']
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); (root/'a.py').write_text('while flag:\n    x = 1\n')
+    def producer(path,root):
+        data=python_syntax_response(path,root)
+        return attach_control_flow(data,fixture(data))
+    if sys.argv[1]=='group':
+        (root/'b.py').write_text('y = 2\n')
+        group_analysis.python_syntax_response=lambda p,r:producer(p,r) if p=='a.py' else python_syntax_response(p,r)
+        manifest=resolve_source_scope(root,{'mode':'repository','language':'python'})
+        data=group_analysis.analyze_source_group(root,{'scope':manifest['scope'],'selection_id':manifest['selection_id']})
+    else: data=producer('a.py',root)
+    print(json.dumps(data))
+`,group?'group':'single'],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);return JSON.parse(run.stdout);
+}
+
+test('control flow is capability-gated and uses original syntax evidence with the real renderer', {skip:!fs.existsSync(sharedPath)},async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href), data=controlFixture();
+  const h=await harness();assert.equal(h.el('mode-control').disabled,true);
+  h.el('language').value='python';h.el('language').fire('change');await flush();
+  h.select(0);await h.run();await h.complete(0,'a.py',data);
+  assert.equal(h.el('mode-control').disabled,false);
+  h.loads[0].resolve(h.api);await flush();
+  h.el('graph-mode').value='control';h.el('graph-mode').fire('change');await flush();
+  let real;h.loads[1].resolve({mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}});await flush();h.flushFrames();
+  assert.equal(real.viewer.coverage.rendered_nodes,4);
+  assert.match(h.el('graph-status').textContent,/Not observed execution/);
+  real.viewer.select('node','body');await h.verified(0);h.flushFrames();
+  assert.equal(h.el('source-excerpt').textContent,'x = 1');
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).syntax_anchor.kind,'Assign');
+  real.viewer.select('edge','e2');await h.verified(1);h.flushFrames();
+  assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.kind,'true');
+  h.el('edge-endpoints').children[1].fire('click');await h.verified(2);
+  assert.equal(h.el('source-excerpt').textContent,'x = 1');
+  real.viewer.select('node','entry');await h.verified(3);h.flushFrames();
+  assert.equal(h.el('source-excerpt').hidden,true);
+  h.select(1);assert.equal(h.el('mode-control').disabled,true);
+});
+
+test('combined control flow navigates retained records and reports missing file models',async()=>{
+  const data=controlFixture(true),h=await harness();await loadSystem(h,data);
+  h.loads[0].resolve(h.api);await flush();
+  h.el('system-mode').value='control_flow_view';h.el('system-mode').fire('change');await flush();
+  h.loads[1].resolve(h.api);await flush();
+  assert.match(h.el('system-status').textContent,/1 of 2 files/);
+  const view=data.graphs.control_flow_view.graph_view;
+  const node=view.nodes.find(n=>n.label==='Body');
+  h.mounts[1].options.onSelect(graphEvent(view,'node',node.id));await flush();
+  h.loads[2].resolve(h.api);await h.verified(0);await flush();
+  assert.equal(h.el('graph-mode').value,'control');
+  assert.equal(h.el('source-excerpt').textContent,'x = 1');
+  assert.equal(h.requests.length,2);
+});
+
+test('mismatched control flow revision is rejected before graph presentation',async()=>{
+  const data=controlFixture();data.control_flow_view.source_revision='wrong';
+  const h=await harness();h.el('language').value='python';h.el('language').fire('change');await flush();
+  h.select(0);await h.run();await h.complete(0,'a.py',data);
+  assert.equal(h.loads.length,0);assert.equal(h.el('source-text').hidden,true);
+  assert.match(h.el('analysis-status').textContent,/Control flow artifact does not match/);
+});

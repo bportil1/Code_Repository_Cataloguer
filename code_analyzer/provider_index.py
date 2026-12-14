@@ -79,7 +79,14 @@ def _records(row):
                for entry in artifact.get(collection, [])}
     edges = {e['id']: e for e in graph.get('edges', [])}
     scopes = {scope['id']: scope for scope in artifact.get('scopes', [])}
-    return syntax, candidates, details, edges, artifact.get('configuration', tree.get('configuration', {})), artifact.get('diagnostics', []), scopes
+    flow = artifact.get('control_flow', {})
+    flow_nodes = {n['id']: n for n in flow.get('nodes', [])}
+    flow_edges = {e['id']: e for e in flow.get('edges', [])}
+    flow_regions = {r['id']: r for r in flow.get('regions', [])}
+    config = artifact.get('configuration', tree.get('configuration', {}))
+    if flow:
+        config = {**config, 'control_flow': {key: flow[key] for key in ('schema', 'analysis_revision', 'analysis_kind', 'coverage', 'limitations', 'configuration')}}
+    return syntax, candidates, details, edges, config, artifact.get('diagnostics', []), scopes, flow_nodes, flow_edges, flow_regions
 
 
 def record_group(index, group):
@@ -92,7 +99,11 @@ def record_group(index, group):
     files = group['files']
     if [{k: row[k] for k in ('path', 'language', 'provider_id')} for row in files] != manifest['files']:
         raise SourceIndexError('Group source inventory does not match its manifest')
-    expected_lenses = set(LENSES) if manifest['scope']['language'] == 'atlas' else set(LENSES) - {'graph_view'}
+    expected_lenses = set(LENSES) - {'control_flow_view'}
+    if manifest['scope']['language'] != 'atlas':
+        expected_lenses.remove('graph_view')
+    if any(row['status'] == 'analyzed' and 'control_flow_view' in row['analysis'] for row in files):
+        expected_lenses.add('control_flow_view')
     if set(group['graphs']) != expected_lenses:
         raise SourceIndexError('Incomplete group graph inventory')
     cross = group.get('cross_file_candidates')
@@ -143,8 +154,8 @@ def record_group(index, group):
                 for node in view['nodes']:
                     e = evidence[node['id']]
                     sid, local = e['source_id'], e['local_id']
-                    syntax, candidates, details, _, _, _, scopes = by_source[sid]
-                    record = (candidates if lens == 'graph_view' else syntax).get(local)
+                    syntax, candidates, details, _, _, _, scopes, flow_nodes, _, flow_regions = by_source[sid]
+                    record = (candidates if lens == 'graph_view' else flow_nodes if lens == 'control_flow_view' else syntax).get(local)
                     if e['kind'] != 'file' and record is None:
                         raise SourceIndexError('Graph node lacks provider evidence')
                     span = (record or {}).get('navigation_span', (record or {}).get('span')) or {}
@@ -152,6 +163,9 @@ def record_group(index, group):
                     scope_evidence = {} if not detail or 'scope_id' not in detail else {
                         'scope_record': scopes.get(detail['scope_id']),
                         'body_scope_record': scopes.get(detail.get('body_scope_id'))}
+                    if lens == 'control_flow_view' and record is not None:
+                        scope_evidence = {'control_region': flow_regions.get(record['region_id']),
+                                          'syntax_anchor': syntax.get(record.get('syntax_id'))}
                     outcome = cross_outcomes.get((sid, local)) if lens == 'graph_view' else None
                     yield (revision, lens, node['id'], sid, local, node['kind'], (record or {}).get('name') or node['label'],
                            span.get('start', {}).get('line'), span.get('end', {}).get('line'),
@@ -163,6 +177,12 @@ def record_group(index, group):
                     e = evidence[edge['id']]
                     sid, local = e['source_id'], e['local_id']
                     raw = by_source[sid][3].get(local) if lens == 'graph_view' and e['kind'] == 'edge' else None
+                    if lens == 'control_flow_view' and e['kind'] == 'edge':
+                        raw = by_source[sid][8].get(local)
+                        if (raw is None or edge['kind'] != 'control_' + raw['kind']
+                                or edge['source'] != _local_identity(sid, 'control-flow', 'node', raw['source'])
+                                or edge['target'] != _local_identity(sid, 'control-flow', 'node', raw['target'])):
+                            raise SourceIndexError('Invalid control flow edge evidence')
                     if e['kind'] == 'cross_file_edge':
                         raw = e['cross_file_record']
                         ref, target = raw['reference'], raw['target']

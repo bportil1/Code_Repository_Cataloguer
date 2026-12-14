@@ -16,7 +16,8 @@ from .atlas_group_resolution import POLICY, resolve_group_candidates
 from .group_graph_presentation import system_graph_view
 
 SCHEMA = 'code-analyzer.group-analysis@1'
-LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate'}
+LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate',
+          'control_flow_view': 'control-flow'}
 
 
 def _digest(value):
@@ -62,9 +63,9 @@ def aggregate_graph(files, lens, revision):
             nodes.append({**node, 'id': nid, 'position': {'x': pos['x'] + 250, 'y': pos['y'] + y}})
             max_y = max(max_y, pos['y'] + y)
             evidence.append({'id': nid, 'source_id': sid, 'kind': 'node', 'local_id': node['id']})
-            # Syntax roots only; candidate/sequence lenses attach all nodes to
-            # the file so disconnected candidates remain discoverable.
-            if node['id'] not in incoming:
+            # Syntax roots and control-flow region entries only; candidate and
+            # sequence lenses attach all nodes so every candidate is discoverable.
+            if (node['kind'] == 'entry' if lens == 'control_flow_view' else node['id'] not in incoming):
                 eid = _local_identity(sid, namespace, 'membership', node['id'])
                 edges.append({'id': eid, 'source': file_id, 'target': nid, 'kind': 'file_contains',
                               'label': 'file contains', 'directed': True, 'traceable': False})
@@ -83,7 +84,9 @@ def aggregate_graph(files, lens, revision):
     return {'graph_view': {'schema': 'pah-shared.graph-view@1',
                            'view_id': f'code-analyzer:group:{lens}:{revision}',
                            'source_revision': revision, 'graph_role': f'code_analyzer.group_{lens}',
-                           'title': 'Combined file graphs — no cross-file semantic or execution claims',
+                           'title': ('Combined provider control flow — available files only; file membership is not a transfer; not execution evidence'
+                                     if lens == 'control_flow_view' else
+                                     'Combined file graphs — no cross-file semantic or execution claims'),
                            'nodes': nodes, 'edges': edges,
                            'display': {'layout': 'recorded', 'coverage': {'scope': 'exhaustive',
                                        'total_nodes': len(nodes), 'total_edges': len(edges)}}},
@@ -166,9 +169,14 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
                         r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]]
     if policy != 'disabled':
         revision_parts.append(policy)
+    flow_revisions = [(r['source_id'], r['analysis']['control_flow_view']['source_revision'])
+                      for r in files if r['status'] == 'analyzed' and 'control_flow_view' in r['analysis']]
+    if flow_revisions:
+        revision_parts.append(['control-flow', flow_revisions])
     revision = _digest(revision_parts)
     graphs = {lens: aggregate_graph(files, lens, revision) for lens in LENSES
-              if lens != 'graph_view' or language == 'atlas'}
+              if (lens != 'graph_view' or language == 'atlas')
+              and (lens != 'control_flow_view' or flow_revisions)}
     counts = {status: sum(row['status'] == status for row in files) for status in ('analyzed', 'failed', 'stale')}
     complete = membership_current and counts['analyzed'] == manifest['file_count']
     candidates = None
@@ -179,6 +187,10 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
             'analysis_revision': revision, 'membership_current': membership_current,
             'scan_options': [list(extra_excludes), use_gitignore], 'dialect': request.get('dialect'),
             'files': files, 'counts': counts, 'graphs': graphs,
+            **({'control_flow_coverage': {'files_with_model': len(flow_revisions),
+                'files_in_scope': len(files), 'partial_models': sum(
+                    r['analysis']['snapshot']['provider_artifact']['control_flow']['coverage'] == 'partial'
+                    for r in files if r['status'] == 'analyzed' and 'control_flow_view' in r['analysis'])}} if flow_revisions else {}),
             'system_graph': system_graph_view(files, graphs, revision, complete=complete, candidates=candidates),
             'complete': complete, 'cross_file_policy': policy,
             'cross_file_candidates': candidates, 'cross_file_resolution': candidates is not None, 'atomic_snapshot': False}

@@ -8,6 +8,8 @@ from typing import Any, Mapping, Protocol, runtime_checkable
 CONTRACT_VERSION = "code-analyzer.language-analysis@1"
 # Flat parent-before-child syntax forest; interpretation remains provider-owned.
 SYNTAX_TREE_SCHEMA = "code-analyzer.syntax-tree@1"
+# Explicit provider-owned control transfers, independent of syntax containment.
+CONTROL_FLOW_SCHEMA = "code-analyzer.control-flow@1"
 
 
 @dataclass(frozen=True)

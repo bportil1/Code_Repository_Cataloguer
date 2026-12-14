@@ -267,6 +267,7 @@
                 <option value="ast_graph_view">Combined detailed AST</option>
                 <option value="source_sequence_view">Combined source sequence</option>
                 <option value="graph_view">Combined ATLAS candidate relationships</option>
+                <option value="control_flow_view" disabled>Combined provider control flow</option>
               </select>
               <p id="atlas-system-status" class="muted" role="status"></p>
               <button id="atlas-system-retry" type="button" hidden>Retry group viewer</button>
@@ -304,8 +305,9 @@
               <option id="atlas-mode-candidate" value="candidate">Candidate relationships (ATLAS)</option>
               <option id="atlas-mode-syntax" value="syntax">Detailed AST hierarchy</option>
               <option id="atlas-mode-sequence" value="sequence">Statement source sequence</option>
+              <option id="atlas-mode-control" value="control" disabled>Provider control flow</option>
             </select>
-            <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows native Python nodes or ATLAS block candidates, statements, groups and tokens. Python nodes without independent source positions are explicitly marked; derived spans are not exact token positions. Statement source sequence lists every recognized statement in textual order, including nested statements, but excludes expression and token records (available in Detailed AST). No view here is a control flow graph. The table follows the selected view.</p>
+            <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows native Python nodes or ATLAS block candidates, statements, groups and tokens. Python nodes without independent source positions are explicitly marked; derived spans are not exact token positions. Statement source sequence lists every recognized statement in textual order, including nested statements, but excludes expression and token records (available in Detailed AST). Control flow is available only when a provider supplies an explicit model; it is not inferred from source order or containment and is not observed execution. The table follows the selected view.</p>
             <p id="atlas-graph-status" class="muted" role="status">Analyze a file to visualize its graph.</p>
             <button id="atlas-graph-retry" type="button" hidden>Retry graph viewer</button>
             <div id="atlas-graph-host" hidden></div>

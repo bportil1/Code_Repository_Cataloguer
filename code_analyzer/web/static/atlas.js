@@ -53,16 +53,20 @@
   let candidateView = null;
   let syntaxView = null;
   let sequenceView = null;
+  let controlView = null;
+  const controlLens = () => graphMode.value === "control";
   const treeLens = () => graphMode.value !== "candidate";
   const sequenceLens = () => graphMode.value === "sequence";
   function updateLensOptions() {
     const candidate = byId("atlas-mode-candidate");
     const syntax = byId("atlas-mode-syntax");
     const sequence = byId("atlas-mode-sequence");
+    const control = byId("atlas-mode-control");
+    if (control) control.disabled = !controlView;
     if (candidate) candidate.disabled = !candidateView || language() === "python";
     if (syntax) syntax.disabled = !syntaxView;
     if (sequence) sequence.disabled = !sequenceView;
-    graphMode.disabled = [candidateView, syntaxView, sequenceView].filter(Boolean).length < 2;
+    graphMode.disabled = [candidateView, syntaxView, sequenceView, controlView].filter(Boolean).length < 2;
   }
   let tableItems = [];
   let graphWorkbench = null;
@@ -109,7 +113,7 @@
   const systemPage = byId("atlas-system-page");
   let systemAttempt = 0, systemWorkbench = null, systemContext = null, systemSelected = null;
   let systemOffset = 0;
-  const fileLens = {ast_graph_view: "syntax", source_sequence_view: "sequence", graph_view: "candidate"};
+  const fileLens = {ast_graph_view: "syntax", source_sequence_view: "sequence", graph_view: "candidate", control_flow_view: "control"};
 
   function clearSystemSelection() {
     systemSelected = null;
@@ -305,7 +309,7 @@
     renderSystemRecords();
     const active = () => groupResult === result && systemContext === ctx && attempt === systemAttempt;
     const summary = `${view.nodes.length} nodes · ${view.edges.length} relationships · ${result.complete ? "complete reviewed scope" : "partial analysis"}. ` +
-      (lens === "system" ? "All reviewed file statuses; links are unverified ATLAS candidates only." : "Retained file graphs; no verified execution or dependency claims.");
+      (lens === "system" ? "All reviewed file statuses; links are unverified ATLAS candidates only." : lens === "control_flow_view" ? `Provider control flow for ${result.control_flow_coverage?.files_with_model ?? "available"} of ${result.files.length} files; ${result.control_flow_coverage?.partial_models ?? "unknown"} partial models. Membership edges are not transfers. Not runtime execution evidence.` : "Retained file graphs; no verified execution or dependency claims.");
     systemStatus.textContent = summary;
     if (!view.nodes.length) return;
     try {
@@ -546,7 +550,7 @@
     sourceMatches.replaceChildren();
     sourceStatus.textContent = "Analyze a file to inspect its source.";
     snapshot = null;
-    graphView = candidateView = syntaxView = sequenceView = null;
+    graphView = candidateView = syntaxView = sequenceView = controlView = null;
     tableItems = [];
     graphMode.value = language() === "python" ? "syntax" : "candidate";
     updateLensOptions();
@@ -564,7 +568,7 @@
     const attempt = graphAttempt;
     const active = () => current === generation && attempt === graphAttempt &&
       snapshot === data && graphView === view && selectedPath === data.relative_path;
-    const owner = treeLens() ? data.provider_artifact?.structural_ast : data.provider_artifact?.graph;
+    const owner = controlLens() ? data.provider_artifact?.control_flow : treeLens() ? data.provider_artifact?.structural_ast : data.provider_artifact?.graph;
     if (!view || !owner) {
       graphStatus.textContent = "Graph projection unavailable in this analysis response. The structural table remains available.";
       return;
@@ -598,7 +602,7 @@
         if (selection.kind !== "diagnostic") graphWorkbench.viewer.select(selection.kind, selection.id, {emitSelection:false});
         renderEvidence();
       }
-      graphStatus.textContent = `${view.nodes.length} nodes · ${view.edges.length} relationships · complete selected single-file lens. ${sequenceLens() ? "Statement source order only (nonstatement syntax is in Detailed AST)" : treeLens() ? "Structural containment only" : "Candidate evidence only"}; not execution flow.`;
+      graphStatus.textContent = controlLens() ? `${view.nodes.length} nodes · ${view.edges.length} transfers · ${owner.analysis_kind} model; ${owner.coverage.replaceAll("_", " ")}. Not observed execution. ${owner.limitations.join("; ")}` : `${view.nodes.length} nodes · ${view.edges.length} relationships · complete selected single-file lens. ${sequenceLens() ? "Statement source order only (nonstatement syntax is in Detailed AST)" : treeLens() ? "Structural containment only" : "Candidate evidence only"}; not execution flow.`;
     } catch (error) {
       if (!active()) return;
       clearGraph();
@@ -698,14 +702,15 @@
 
   function prepareRecords() {
     const artifact = snapshot.provider_artifact;
-    const syntax = treeLens() && syntaxView && artifact.structural_ast;
-    const original = syntax ? artifact.structural_ast.nodes : artifact.graph.nodes;
+    const flow = controlLens() && artifact.control_flow;
+    const syntax = !flow && treeLens() && syntaxView && artifact.structural_ast;
+    const original = flow ? flow.nodes : syntax ? artifact.structural_ast.nodes : artifact.graph.nodes;
     const byNode = new Map(original.map(n => [n.id, n]));
     const activeNodes = sequenceLens() ? sequenceView.nodes.map(n => byNode.get(n.id)) : original;
     if (activeNodes.some(n => !n)) throw new Error("Graph record missing from syntax artifact");
-    const activeEdges = syntax ? graphView.edges.map(e => ({...e, relationship: e.kind,
+    const activeEdges = flow ? flow.edges : syntax ? graphView.edges.map(e => ({...e, relationship: e.kind,
       evidence: sequenceLens() ? "adjacent statement starts in textual source order; not execution flow" : "parent-linked syntax hierarchy; not execution flow"})) : artifact.graph.edges;
-    tableItems = syntax ? activeNodes.map((n, index) => ({id:n.id, name:n.name, kind:n.kind, order:index+1,
+    tableItems = (flow || syntax) ? activeNodes.map((n, index) => ({id:n.id, name:n.name, kind:n.kind, order:index+1,
       start_line:recordSpan(n)?.start.line, end_line:recordSpan(n)?.end.line, parent_id:n.parent_id,
       confidence:n.status})) : snapshot.items;
     records = {
@@ -715,6 +720,8 @@
       candidates: new Map([...(artifact.symbols || []).map(n => [n.symbol_id, n]),
         ...(artifact.references || []).map(n => [n.reference_id, n])]),
       scopes: new Map((artifact.scopes || []).map(n => [n.id, n])),
+      flowRegions: new Map((flow?.regions || []).map(n => [n.id, n])),
+      syntaxAnchors: new Map((flow ? artifact.structural_ast.nodes : []).map(n => [n.id, n])),
       diagnostics: artifact.diagnostics || [],
     };
   }
@@ -779,6 +786,7 @@
     const nodeEvidence = record => {
       const candidate = records.candidates.get(record?.id);
       return {record, statement_text: records.statements.get(record?.statement_id)?.text,
+        ...(controlLens() ? {region: records.flowRegions.get(record?.region_id), syntax_anchor: records.syntaxAnchors.get(record?.syntax_id)} : {}),
         ...(candidate ? {candidate_detail: candidate, scope: records.scopes.get(candidate.scope_id),
           body_scope: records.scopes.get(candidate.body_scope_id)} : {})};
     };
@@ -786,7 +794,8 @@
     edgeEndpoints.replaceChildren();
     if (kind === "edge") {
       const record = records.edges.get(id);
-      detail = {record, source: nodeEvidence(records.nodes.get(record.source)), target: nodeEvidence(records.nodes.get(record.target))};
+      detail = {record, source: nodeEvidence(records.nodes.get(record.source)), target: nodeEvidence(records.nodes.get(record.target)),
+        ...(controlLens() ? {syntax_evidence: record.syntax_ids.map(id => records.syntaxAnchors.get(id))} : {})};
       for (const [label, endpoint] of [["Source", record.source], ["Target", record.target]]) {
         const button = document.createElement("button");
         button.type = "button";
@@ -810,7 +819,7 @@
       addLine(summary, "Kind", node.kind);
       addLine(summary, "Name", node.name || node.id);
       addLine(summary, "Record", node.id);
-      addLine(summary, "Interpretation", snapshot.language === "python" ? "Native syntax; no execution claims" : "unverified");
+      addLine(summary, "Interpretation", controlLens() ? `${snapshot.provider_artifact.control_flow.analysis_kind} model; not observed execution` : snapshot.language === "python" ? "Native syntax; no execution claims" : "unverified");
       if (node.span_quality) addLine(summary, "Source span quality", node.span_quality);
       const candidate = records.candidates.get(node.id);
       if (candidate) {
@@ -918,7 +927,7 @@
     table.className = "atlas-node-table";
     const head = document.createElement("thead");
     const heading = document.createElement("tr");
-    for (const col of ["Line(s)", ...(sequenceLens() ? ["Order"] : []), "Kind", "Name", treeLens() ? "Status" : "Confidence", ...(treeLens() ? ["ID", "Parent"] : [])]) {
+    for (const col of ["Line(s)", ...(sequenceLens() ? ["Order"] : []), "Kind", "Name", treeLens() ? "Status" : "Confidence", ...(treeLens() ? ["ID", controlLens() ? "Region" : "Parent"] : [])]) {
       const th = document.createElement("th");
       th.textContent = col;
       heading.appendChild(th);
@@ -996,7 +1005,12 @@
     candidateView = data.graph_view;
     syntaxView = data.ast_graph_view;
     sequenceView = data.source_sequence_view;
-    const views = {syntax:syntaxView, candidate:candidateView, sequence:sequenceView};
+    controlView = data.control_flow_view;
+    const flow = snapshot.provider_artifact?.control_flow;
+    if (Boolean(controlView) !== Boolean(flow) || (flow && (flow.schema !== "code-analyzer.control-flow@1" ||
+        flow.source_revision !== syntaxView?.source_revision || flow.analysis_revision !== controlView.source_revision)))
+      throw new Error("Control flow artifact does not match the analysis revision");
+    const views = {syntax:syntaxView, candidate:candidateView, sequence:sequenceView, control:controlView};
     const initialLens = preferredLens && views[preferredLens] ? preferredLens : requestedLanguage === "python" ? "syntax" : "candidate";
     graphView = views[initialLens];
     graphMode.value = initialLens;
@@ -1007,6 +1021,7 @@
     addLine(summary, "Provider", snapshot.provider_id);
     addLine(summary, "Items", snapshot.items.length);
     if (sequenceView) addLine(summary, "Statements in source sequence", sequenceView.nodes.length);
+    addLine(summary, "Control flow", flow ? `${flow.analysis_kind}; ${flow.coverage}` : "Not supplied by this provider");
     addLine(summary, "Source SHA-256", snapshot.source_sha256.slice(0, 16) + "…");
     const artifact = snapshot.provider_artifact;
     const coverage = artifact?.coverage;
@@ -1045,7 +1060,7 @@
     }
     overview.replaceChildren(summary);
     runStatus.textContent = requestedLanguage === "python"
-      ? `Analyzed ${requestedPath}; ${snapshot.items.length} native AST records, ${snapshot.diagnostics.length} diagnostics. No execution or control flow claims.`
+      ? `Analyzed ${requestedPath}; ${snapshot.items.length} native AST records, ${snapshot.diagnostics.length} diagnostics. ${flow ? "Static/candidate control flow model available; not observed execution." : "No execution or control flow claims."}`
       : `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
     diagnostics.replaceChildren();
     if (!snapshot.diagnostics.length) diagnostics.textContent = "No parser diagnostics for this file.";
@@ -1122,9 +1137,9 @@
   nodeFilter.addEventListener("input", showNodes);
   graphMode.addEventListener("change", () => {
     if (!snapshot) return;
-    const view = sequenceLens() ? sequenceView : treeLens() ? syntaxView : candidateView;
+    const view = controlLens() ? controlView : sequenceLens() ? sequenceView : treeLens() ? syntaxView : candidateView;
     if (!view || (language() === "python" && !treeLens())) {
-      graphMode.value = graphView === sequenceView ? "sequence" : graphView === syntaxView ? "syntax" : "candidate";
+      graphMode.value = graphView === controlView && controlView ? "control" : graphView === sequenceView ? "sequence" : graphView === syntaxView ? "syntax" : "candidate";
       return;
     }
     clearSelection();
