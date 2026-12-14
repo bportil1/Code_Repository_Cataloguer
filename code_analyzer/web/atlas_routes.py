@@ -6,7 +6,7 @@ returns structural hypotheses, *not* executable hardware/test semantics.
 from __future__ import annotations
 
 from pathlib import Path
-from hashlib import sha256
+from code_analyzer.source_analysis import atlas_syntax_response
 
 from code_analyzer.language_providers.inventory import atlas_files, ATLAS_SUFFIXES
 
@@ -62,7 +62,7 @@ def register_atlas_routes(app, analyzer, *, extra_excludes=(), use_gitignore=Tru
                 or Path(relative).suffix.lower() not in ATLAS_SUFFIXES):
             return jsonify({"error": "Select a repository-relative ATLAS .as, .atl or .atlas file"}), 400
         try:
-            from code_analyzer.language_providers.navigation import (SourceChangedError, build_navigation_snapshot, verify_source_revision)
+            from code_analyzer.language_providers.navigation import SourceChangedError
         except ImportError:
             return jsonify({"error": "ATLAS parser provider is not installed. Apply Code Analyzer UCA-07, UCA-08 and UCA-09 patches."}), 503
         try:
@@ -73,31 +73,7 @@ def register_atlas_routes(app, analyzer, *, extra_excludes=(), use_gitignore=Tru
             if "dialect" in data and not isinstance(data["dialect"], dict):
                 raise ValueError("dialect must be an object")
             config = analysis_config_from_dialect(data.get("dialect"))
-            snapshot = build_navigation_snapshot(
-                relative, analyzer.project_root, include_provider_artifact=True, atlas_config=config
-            )
-            if snapshot["language"] != "atlas":
-                raise ValueError("Selected source did not resolve to the ATLAS provider")
-            from code_analyzer.atlas_graph_presentation import atlas_graph_view
-            from code_analyzer.language_providers._atlas_engine.reconnaissance import _decode_source
-            # Bind the displayed text to exactly the hashed local bytes, and
-            # independently check the parser's decoded source identity.
-            raw = verify_source_revision(relative, analyzer.project_root,
-                                         snapshot["source_sha256"], capture=True)
-            text, encoding = _decode_source(raw)
-            source = snapshot["provider_artifact"]["source"]
-            if (sha256(text.encode("utf-8")).hexdigest() != source["decoded_text_sha256_utf8"]
-                    or len(text) != source["decoded_length"]):
-                raise SourceChangedError("Displayed source does not match the parsed text; analyze again")
-            from code_analyzer.syntax_tree_presentation import syntax_analysis_views
-            candidate_view = atlas_graph_view(snapshot)
-            views = syntax_analysis_views(snapshot["provider_artifact"]["structural_ast"],
-                relative_path=snapshot["relative_path"], source_revision=candidate_view["source_revision"])
-            return jsonify({"ok": True, "snapshot": snapshot,
-                            "graph_view": candidate_view, **views,
-                            "source_view": {"relative_path": snapshot["relative_path"],
-                                            "source_sha256": snapshot["source_sha256"],
-                                            "encoding": encoding, "text": text}})
+            return jsonify(atlas_syntax_response(relative, analyzer.project_root, config))
         except SourceChangedError as exc:
             return jsonify({"error": str(exc)}), 409
         except (ValueError, OSError) as exc:

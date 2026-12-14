@@ -78,9 +78,34 @@
   const mode = () => scopeMode?.value || "single";
   const selectedPaths = new Set();
   let scopeSerial = 0;
+  let reviewedScope = null;
+  let groupResult = null;
+  const groupAnalyze = byId("atlas-group-analyze");
+  const groupPanel = byId("atlas-group-results");
+  const groupStatus = byId("atlas-group-status");
+  const groupFiles = byId("atlas-group-files");
+
+  function clearGroup() {
+    if (groupResult) {
+      selectedPath = null;
+      clearAnalysis();
+    }
+    groupResult = null;
+    groupPanel.hidden = true;
+    groupFiles.replaceChildren();
+    groupStatus.textContent = "";
+    if (mode() !== "single") runStatus.textContent = "Resolve and review the selected scope, then analyze the group.";
+  }
+
+  function clearReviewedScope() {
+    reviewedScope = null;
+    groupAnalyze.disabled = true;
+    clearGroup();
+  }
 
   function invalidateScope() {
     ++scopeSerial;
+    clearReviewedScope();
     scopeMembers.value = "";
     scopeMembers.hidden = true;
     scopePreview.disabled = mode() === "multiple" && selectedPaths.size === 0;
@@ -106,6 +131,7 @@
     if (currentMode === "multiple") payload.paths = Array.from(selectedPaths);
     if (["directory", "recursive"].includes(currentMode)) payload.directory = scopeDirectory.value;
     const serial = ++scopeSerial;
+    clearReviewedScope();
     scopeMembers.hidden = true;
     scopeMembers.value = "";
     scopePreview.disabled = true;
@@ -118,6 +144,7 @@
       if (result.schema !== "code-analyzer.source-scope@1" || result.scope?.mode !== currentMode ||
           result.scope?.language !== payload.language || !Array.isArray(result.files) ||
           result.file_count !== result.files.length || result.content_verified !== false ||
+          typeof result.selection_id !== "string" || !result.selection_id ||
           (payload.directory !== undefined && result.scope.directory !== payload.directory) ||
           (payload.paths && (result.files.length !== selectedPaths.size ||
             result.files.some(row => !selectedPaths.has(row.path)))) ||
@@ -125,6 +152,8 @@
           result.files.some(row => row.language !== payload.language || typeof row.path !== "string")) {
         throw new Error("Invalid or mismatched source scope response");
       }
+      reviewedScope = result;
+      groupAnalyze.disabled = !result.file_count;
       scopeMembers.value = result.files.map(row => /[\r\n]/.test(row.path) ? JSON.stringify(row.path) : row.path).join("\n");
       scopeMembers.hidden = false;
       scopeStatus.textContent = `${result.file_count} eligible files resolved. Membership only; contents not parsed or verified.`;
@@ -132,6 +161,73 @@
       if (serial === scopeSerial) scopeStatus.textContent = error.message;
     } finally {
       if (serial === scopeSerial) scopePreview.disabled = mode() === "multiple" && !selectedPaths.size;
+    }
+  }
+
+  async function analyzeGroup() {
+    if (!reviewedScope || mode() === "single" || groupAnalyze.disabled) return;
+    const manifest = reviewedScope;
+    const serial = ++scopeSerial;
+    const current = ++generation;
+    clearGroup();
+    clearAnalysis();
+    selectedPath = null;
+    groupAnalyze.disabled = true;
+    scopePreview.disabled = true;
+    groupPanel.hidden = false;
+    groupStatus.textContent = `Analyzing ${manifest.file_count} files locally…`;
+    try {
+      const payload = {scope: manifest.scope, selection_id: manifest.selection_id};
+      if (language() === "atlas") payload.dialect = requestedDialect();
+      const result = await jsonRequest("/api/source-scope/analyze", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+      });
+      if (serial !== scopeSerial || current !== generation || reviewedScope !== manifest) return;
+      if (result.schema !== "code-analyzer.group-analysis@1" ||
+          result.manifest?.selection_id !== manifest.selection_id || !Array.isArray(result.files) ||
+          result.files.length !== manifest.files.length || !result.counts ||
+          result.files.some((row, i) => row.path !== manifest.files[i].path ||
+            row.language !== manifest.files[i].language || row.provider_id !== manifest.files[i].provider_id ||
+            !["analyzed", "failed", "stale"].includes(row.status) ||
+            (row.status === "analyzed" && (row.analysis?.snapshot?.relative_path !== row.path ||
+              row.analysis.snapshot.language !== row.language || row.analysis.snapshot.provider_id !== row.provider_id ||
+              row.analysis.snapshot.source_sha256 !== row.source_sha256)))) {
+        throw new Error("Invalid or mismatched group analysis response");
+      }
+      groupResult = result;
+      const {analyzed, failed, stale} = result.counts;
+      const graph = result.graphs?.ast_graph_view?.graph_view;
+      groupStatus.textContent = `${analyzed} analyzed · ${failed} failed · ${stale} stale. ` +
+        (graph ? `Combined hierarchy: ${graph.nodes.length} nodes, ${graph.edges.length} relationships. ` : "") +
+        (result.complete ? "Reviewed scope processed. " : "Partial result; review unavailable or changed files. ") +
+        (!result.membership_current ? "Scope membership changed during analysis; resolve again. " : "") +
+        "Select an analyzed file below to inspect its retained artifact. No cross-file semantic resolution or atomic snapshot.";
+      for (const row of result.files) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${row.path} — ${row.status}` + (row.error ? `: ${row.error}` :
+          ` (${row.analysis.snapshot.diagnostics.length} diagnostics)`);
+        button.disabled = row.status !== "analyzed";
+        button.addEventListener("click", () => {
+          if (groupResult !== result || reviewedScope !== manifest || row.status !== "analyzed") return;
+          const selectedGeneration = ++generation;
+          clearAnalysis();
+          selectedPath = row.path;
+          try {
+            displayAnalysis(row.analysis, row.path, row.language, selectedGeneration);
+          } catch (error) {
+            clearAnalysis(); runStatus.textContent = error.message;
+          }
+        });
+        groupFiles.appendChild(button);
+      }
+    } catch (error) {
+      if (serial === scopeSerial && current === generation) groupStatus.textContent = error.message;
+    } finally {
+      if (serial === scopeSerial && reviewedScope === manifest) {
+        groupAnalyze.disabled = false;
+        scopePreview.disabled = false;
+      }
     }
   }
 
@@ -281,7 +377,7 @@
     fileList.replaceChildren();
     clearAnalysis();
     runStatus.textContent = mode() === "single" ? `Select a ${languageLabel()} source file to run its parser.`
-      : "Resolve the selected scope. Group analysis will be enabled separately.";
+      : "Resolve and review the selected scope, then analyze the group.";
     fileStatus.textContent = `Finding ${languageLabel()} sources…`;
     try {
       const params = new URLSearchParams({offset: String(offset), limit: String(pageSize), q: filter.value.trim()});
@@ -580,11 +676,82 @@
   function dialectChanged() {
     // Invalidate pending analysis, graph loading and source verification even
     // if the file remains the same. Results belong to the previous settings.
-    if (!selectedPath || language() !== "atlas") return;
+    if (language() !== "atlas") return;
+    if (mode() !== "single") { invalidateScope(); return; }
+    if (!selectedPath) return;
     ++generation;
     clearAnalysis();
     analyze.disabled = false;
     runStatus.textContent = "Parser settings changed. Analyze the selected file again.";
+  }
+
+  function displayAnalysis(data, requestedPath, requestedLanguage, current) {
+    if (data.snapshot?.language !== requestedLanguage || data.snapshot.relative_path !== requestedPath) {
+      throw new Error("Provider returned a mismatched source");
+    }
+    snapshot = data.snapshot;
+    candidateView = data.graph_view;
+    syntaxView = data.ast_graph_view;
+    sequenceView = data.source_sequence_view;
+    graphView = requestedLanguage === "python" ? syntaxView : candidateView;
+    graphMode.value = requestedLanguage === "python" ? "syntax" : "candidate";
+    updateLensOptions();
+    prepareSource(data);
+    const summary = document.createElement("div");
+    summary.className = "atlas-overview-list";
+    addLine(summary, "Provider", snapshot.provider_id);
+    addLine(summary, "Items", snapshot.items.length);
+    if (sequenceView) addLine(summary, "Statements in source sequence", sequenceView.nodes.length);
+    addLine(summary, "Source SHA-256", snapshot.source_sha256.slice(0, 16) + "…");
+    const artifact = snapshot.provider_artifact;
+    const coverage = artifact?.coverage;
+    const configuration = artifact?.configuration;
+    if (coverage && configuration) {
+      addLine(summary, "Terminators", coverage.configured_terminators.join(" "));
+      addLine(summary, "Terminated statements", `${coverage.terminated_statement_count} / ${coverage.statement_count}`);
+      addLine(summary, "Operation candidates", coverage.operation_candidate_count);
+      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
+      coveragePanel.hidden = false;
+    }
+    if (artifact?.structural_ast && requestedLanguage === "atlas") {
+      const stats = artifact.structural_ast.summary;
+      addLine(summary, "Detailed AST nodes", stats.node_count);
+      addLine(summary, "Paired block candidates", stats.complete_block_candidates);
+      addLine(summary, "Unclosed block candidates", stats.incomplete_block_candidates);
+      addLine(summary, "Unpaired closing statements", stats.unpaired_closing_statements);
+    }
+    if (requestedLanguage === "python") {
+      const tree = artifact.structural_ast;
+      addLine(summary, "Native AST nodes", tree.summary.node_count);
+      addLine(summary, "Native syntax parsed", tree.summary.syntax_parsed ? "Yes" : "No");
+      addLine(summary, "Nodes without independent location", tree.summary.context_only_count);
+      addLine(summary, "Python runtime", tree.configuration.python_version);
+      addLine(summary, "Execution verified", "No");
+    } else {
+      addLine(summary, "Grammar verified", "No");
+      addLine(summary, "Hardware semantics verified", "No");
+    }
+    overview.replaceChildren(summary);
+    runStatus.textContent = requestedLanguage === "python"
+      ? `Analyzed ${requestedPath}; ${snapshot.items.length} native AST records, ${snapshot.diagnostics.length} diagnostics. No execution or control flow claims.`
+      : `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
+    diagnostics.replaceChildren();
+    if (!snapshot.diagnostics.length) diagnostics.textContent = "No parser diagnostics for this file.";
+    for (const [index, message] of snapshot.diagnostics.entries()) {
+      const p = document.createElement("p");
+      p.textContent = message;
+      if (records.diagnostics[index]?.span) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Locate diagnostic";
+        const owner = snapshot;
+        button.addEventListener("click", () => { if (snapshot === owner) void selectRecord("diagnostic", index); });
+        p.appendChild(button);
+      }
+      diagnostics.appendChild(p);
+    }
+    showNodes();
+    void showGraph(snapshot, graphView, current);
   }
 
   async function analyzeSelected() {
@@ -603,72 +770,7 @@
         body: JSON.stringify(payload),
       });
       if (current !== generation) return;
-      if (data.snapshot?.language !== requestedLanguage || data.snapshot.relative_path !== requestedPath) {
-        throw new Error("Provider returned a mismatched source");
-      }
-      snapshot = data.snapshot;
-      candidateView = data.graph_view;
-      syntaxView = data.ast_graph_view;
-      sequenceView = data.source_sequence_view;
-      graphView = requestedLanguage === "python" ? syntaxView : candidateView;
-      graphMode.value = requestedLanguage === "python" ? "syntax" : "candidate";
-      updateLensOptions();
-      prepareSource(data);
-      const summary = document.createElement("div");
-      summary.className = "atlas-overview-list";
-      addLine(summary, "Provider", snapshot.provider_id);
-      addLine(summary, "Items", snapshot.items.length);
-      if (sequenceView) addLine(summary, "Statements in source sequence", sequenceView.nodes.length);
-      addLine(summary, "Source SHA-256", snapshot.source_sha256.slice(0, 16) + "…");
-      const artifact = snapshot.provider_artifact;
-      const coverage = artifact?.coverage;
-      const configuration = artifact?.configuration;
-      if (coverage && configuration) {
-        addLine(summary, "Terminators", coverage.configured_terminators.join(" "));
-        addLine(summary, "Terminated statements", `${coverage.terminated_statement_count} / ${coverage.statement_count}`);
-        addLine(summary, "Operation candidates", coverage.operation_candidate_count);
-        coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
-        coveragePanel.hidden = false;
-      }
-      if (artifact?.structural_ast && requestedLanguage === "atlas") {
-        const stats = artifact.structural_ast.summary;
-        addLine(summary, "Detailed AST nodes", stats.node_count);
-        addLine(summary, "Paired block candidates", stats.complete_block_candidates);
-        addLine(summary, "Unclosed block candidates", stats.incomplete_block_candidates);
-        addLine(summary, "Unpaired closing statements", stats.unpaired_closing_statements);
-      }
-      if (requestedLanguage === "python") {
-        const tree = artifact.structural_ast;
-        addLine(summary, "Native AST nodes", tree.summary.node_count);
-        addLine(summary, "Native syntax parsed", tree.summary.syntax_parsed ? "Yes" : "No");
-        addLine(summary, "Nodes without independent location", tree.summary.context_only_count);
-        addLine(summary, "Python runtime", tree.configuration.python_version);
-        addLine(summary, "Execution verified", "No");
-      } else {
-        addLine(summary, "Grammar verified", "No");
-        addLine(summary, "Hardware semantics verified", "No");
-      }
-      overview.replaceChildren(summary);
-      runStatus.textContent = requestedLanguage === "python"
-        ? `Analyzed ${requestedPath}; ${snapshot.items.length} native AST records, ${snapshot.diagnostics.length} diagnostics. No execution or control flow claims.`
-        : `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
-      diagnostics.replaceChildren();
-      if (!snapshot.diagnostics.length) diagnostics.textContent = "No parser diagnostics for this file.";
-      for (const [index, message] of snapshot.diagnostics.entries()) {
-        const p = document.createElement("p");
-        p.textContent = message;
-        if (records.diagnostics[index]?.span) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = "Locate diagnostic";
-          const owner = snapshot;
-          button.addEventListener("click", () => { if (snapshot === owner) void selectRecord("diagnostic", index); });
-          p.appendChild(button);
-        }
-        diagnostics.appendChild(p);
-      }
-      showNodes();
-      void showGraph(snapshot, graphView, current);
+      displayAnalysis(data, requestedPath, requestedLanguage, current);
     } catch (error) {
       if (current === generation) { clearAnalysis(); runStatus.textContent = error.message; }
     } finally {
@@ -684,6 +786,7 @@
   });
   scopeDirectory?.addEventListener("input", invalidateScope);
   scopePreview?.addEventListener("click", previewScope);
+  groupAnalyze.addEventListener("click", analyzeGroup);
   scopeClear?.addEventListener("click", () => {
     selectedPaths.clear();
     fileList.querySelectorAll(".atlas-file-entry").forEach(el => el.setAttribute("aria-selected", "false"));

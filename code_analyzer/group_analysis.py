@@ -1,0 +1,142 @@
+"""Repository-scoped, read-only aggregation of provider-owned source artifacts.
+
+No cross-file semantics are inferred here. IDs identify occurrences within a
+source and lens namespace; the analysis revision binds their content. Source
+verification is sequential, not an atomic multi-file filesystem snapshot.
+"""
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from .language_providers.inventory import resolve_source_scope
+from .language_providers.navigation import SourceChangedError, verify_source_revision
+from .language_providers._atlas_engine.dialect import analysis_config_from_dialect
+from .source_analysis import atlas_syntax_response, python_syntax_response
+
+SCHEMA = 'code-analyzer.group-analysis@1'
+LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate'}
+
+
+def _digest(value):
+    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=True,
+                             separators=(',', ':'), allow_nan=False).encode('ascii')).hexdigest()
+
+
+def _local_identity(source_id, namespace, kind, local_id):
+    # JSON-encoded components keep the identity unambiguous even for arbitrary
+    # source paths or provider IDs containing punctuation.
+    return json.dumps([source_id, namespace, kind, local_id], ensure_ascii=True, separators=(',', ':'))
+
+
+def aggregate_graph(files, lens, revision):
+    namespace = LENSES[lens]
+    nodes, edges, evidence = [], [], []
+    y = 70
+    for row in files:
+        if row['status'] != 'analyzed':
+            continue
+        view = row['analysis'].get(lens)
+        if view is None:
+            continue
+        sid = row['source_id']
+        mapping = {}
+        for node in view['nodes']:
+            local_id = node['id']
+            if local_id in mapping:
+                raise ValueError('Duplicate graph node within source')
+            mapping[local_id] = _local_identity(sid, namespace, 'node', local_id)
+        # Separate each file visually, with an explicit containment root. A
+        # file edge means membership only, never dependency or execution.
+        file_id = _local_identity(sid, namespace, 'file', '')
+        nodes.append({'id': file_id, 'label': row['path'], 'kind': 'source_file',
+                      'group': 'source_file', 'position': {'x': 40, 'y': y},
+                      'presentation': {'fill': '#f0f2f4', 'stroke': '#64748b'}})
+        evidence.append({'id': file_id, 'source_id': sid, 'kind': 'file', 'local_id': None})
+        incoming = {edge['target'] for edge in view['edges']} if lens == 'ast_graph_view' else set()
+        max_y = y
+        for node in view['nodes']:
+            pos = node['position']
+            nid = mapping[node['id']]
+            nodes.append({**node, 'id': nid, 'position': {'x': pos['x'] + 250, 'y': pos['y'] + y}})
+            max_y = max(max_y, pos['y'] + y)
+            evidence.append({'id': nid, 'source_id': sid, 'kind': 'node', 'local_id': node['id']})
+            # Syntax roots only; candidate/sequence lenses attach all nodes to
+            # the file so disconnected candidates remain discoverable.
+            if node['id'] not in incoming:
+                eid = _local_identity(sid, namespace, 'membership', node['id'])
+                edges.append({'id': eid, 'source': file_id, 'target': nid, 'kind': 'file_contains',
+                              'label': 'file contains', 'directed': True, 'traceable': False})
+                evidence.append({'id': eid, 'source_id': sid, 'kind': 'membership', 'local_id': node['id']})
+        seen = set()
+        for edge in view['edges']:
+            local_id = edge['id']
+            if local_id in seen or edge['source'] not in mapping or edge['target'] not in mapping:
+                raise ValueError('Invalid source-local graph relationship')
+            seen.add(local_id)
+            eid = _local_identity(sid, namespace, 'edge', local_id)
+            edges.append({**edge, 'id': eid, 'source': mapping[edge['source']],
+                          'target': mapping[edge['target']], 'traceable': False})
+            evidence.append({'id': eid, 'source_id': sid, 'kind': 'edge', 'local_id': local_id})
+        y = max_y + 180
+    return {'graph_view': {'schema': 'pah-shared.graph-view@1',
+                           'view_id': f'code-analyzer:group:{lens}:{revision}',
+                           'source_revision': revision, 'graph_role': f'code_analyzer.group_{lens}',
+                           'title': 'Combined file graphs — no cross-file semantic or execution claims',
+                           'nodes': nodes, 'edges': edges,
+                           'display': {'layout': 'recorded', 'coverage': {'scope': 'exhaustive',
+                                       'total_nodes': len(nodes), 'total_edges': len(edges)}}},
+            'evidence': evidence}
+
+
+def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True):
+    if (not isinstance(request, dict) or set(request) - {'scope', 'selection_id', 'dialect'}
+            or not isinstance(request.get('selection_id'), str)):
+        raise ValueError('Expected a reviewed scope and selection ID')
+    base = Path(root).resolve(strict=True)
+    options = dict(extra_excludes=extra_excludes, use_gitignore=use_gitignore)
+    manifest = resolve_source_scope(base, request.get('scope'), **options)
+    if manifest['selection_id'] != request['selection_id']:
+        raise SourceChangedError('Scope membership changed; resolve and review again')
+    language = manifest['scope']['language']
+    if language != 'atlas' and 'dialect' in request:
+        raise ValueError('ATLAS parser settings do not apply to Python')
+    if 'dialect' in request and not isinstance(request['dialect'], dict):
+        raise ValueError('dialect must be an object')
+    config = analysis_config_from_dialect(request.get('dialect')) if language == 'atlas' else None
+    repository_id = _digest(str(base))
+    files = []
+    for member in manifest['files']:
+        path = member['path']
+        row = {**member, 'source_id': _digest([repository_id, member['provider_id'], path])}
+        try:
+            response = atlas_syntax_response(path, base, config) if language == 'atlas' else python_syntax_response(path, base)
+            snapshot = response['snapshot']
+            if (snapshot['relative_path'], snapshot['language'], snapshot['provider_id']) != (path, language, member['provider_id']):
+                raise ValueError('Provider returned a mismatched source identity')
+            row.update(status='analyzed', analysis=response, source_sha256=snapshot['source_sha256'])
+        except (ValueError, OSError, RecursionError, OverflowError) as exc:
+            row.update(status='failed', error=str(exc))
+        files.append(row)
+    # Recheck all successful files at the end; retain historical evidence, but
+    # exclude stale files from the combined graphs and report them explicitly.
+    for row in files:
+        if row['status'] == 'analyzed':
+            try:
+                verify_source_revision(row['path'], base, row['source_sha256'])
+            except (ValueError, OSError) as exc:
+                row.update(status='stale', error=str(exc))
+    try:
+        membership_current = resolve_source_scope(base, manifest['scope'], **options)['selection_id'] == manifest['selection_id']
+    except (ValueError, OSError):
+        membership_current = False
+    revision = _digest([repository_id, manifest['selection_id'], request.get('dialect'),
+                        membership_current, [(r['source_id'], r['status'], r.get('source_sha256'),
+                        r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]])
+    graphs = {lens: aggregate_graph(files, lens, revision) for lens in LENSES
+              if lens != 'graph_view' or language == 'atlas'}
+    counts = {status: sum(row['status'] == status for row in files) for status in ('analyzed', 'failed', 'stale')}
+    return {'schema': SCHEMA, 'repository_id': repository_id, 'manifest': manifest,
+            'analysis_revision': revision, 'membership_current': membership_current,
+            'files': files, 'counts': counts, 'graphs': graphs,
+            'complete': membership_current and counts['analyzed'] == manifest['file_count'],
+            'cross_file_resolution': False, 'atomic_snapshot': False}

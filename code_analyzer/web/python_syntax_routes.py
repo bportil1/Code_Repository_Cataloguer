@@ -1,23 +1,11 @@
 """Read-only, explicit Python AST analysis; existing catalog routes are unchanged."""
-from hashlib import sha256
-import json
 from pathlib import Path
 
 from code_analyzer.language_providers.inventory import python_files
 from code_analyzer.language_providers.navigation import (
-    SourceChangedError, build_python_syntax_snapshot, verify_source_revision,
+    SourceChangedError, verify_source_revision,
 )
-from code_analyzer.syntax_tree_presentation import syntax_analysis_views
-
-
-def python_syntax_response(relative, root):
-    snapshot, source = build_python_syntax_snapshot(relative, root)
-    tree = snapshot['provider_artifact']['structural_ast']
-    identity = [snapshot['provider_id'], snapshot['relative_path'], snapshot['source_sha256'], tree['configuration']]
-    revision = sha256(json.dumps(identity, sort_keys=True).encode('utf-8')).hexdigest()
-    return {"ok": True, "snapshot": snapshot,
-            **syntax_analysis_views(tree, relative_path=snapshot['relative_path'], source_revision=revision),
-            "source_view": source}
+from code_analyzer.source_analysis import python_syntax_response
 
 
 def register_python_syntax_routes(app, analyzer, *, extra_excludes=(), use_gitignore=True):

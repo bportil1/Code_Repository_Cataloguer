@@ -402,3 +402,68 @@ test('mismatched membership or provider response is rejected instead of displayi
   h.requests[1].resolve(response(scopeResponse('multiple','python',['a.as','b.as'],{paths:['a.as','b.as']})));await flush();
   assert.equal(h.el('scope-members').hidden,true);assert.match(h.el('scope-status').textContent,/mismatched/);
 });
+
+test('reviewed group parses all selected files and inspects retained results without another parse',async()=>{
+  const h=await harness();
+  h.el('scope-mode').value='multiple';h.el('scope-mode').fire('change');await flush();
+  h.select(0);h.select(1);h.el('scope-preview').fire('click');await flush();
+  const manifest=scopeResponse('multiple','atlas',['a.as','b.as'],{paths:['a.as','b.as']});
+  h.requests[0].resolve(response(manifest));await flush();
+  assert.equal(h.el('group-analyze').disabled,false);
+  h.el('group-analyze').fire('click');await flush();
+  assert.equal(h.requests[1].url,'/api/source-scope/analyze');
+  assert.equal(h.requests[1].selection_id,manifest.selection_id);
+  assert.equal(h.requests[1].dialect.profile,'dollar');
+  const files=['a.as','b.as'].map(path=>({path,language:'atlas',provider_id:'atlas',status:'analyzed',source_sha256:path+'-digest',analysis:fixture(path)}));
+  h.requests[1].resolve(response({schema:'code-analyzer.group-analysis@1',manifest,files,counts:{analyzed:2,failed:0,stale:0},complete:true,membership_current:true,graphs:{ast_graph_view:{graph_view:{nodes:[],edges:[]}}}}));await flush();
+  assert.match(h.el('group-status').textContent,/2 analyzed/);
+  assert.equal(h.el('group-files').children.length,2);
+  h.el('group-files').children[0].fire('click');h.loads[0].resolve(h.api);await flush();
+  rowClick(h,0);assert.equal(h.verifications[0].path,'a.as');
+  h.el('group-files').children[1].fire('click');h.loads[1].resolve(h.api);await flush();
+  await h.verified(0);assert.equal(h.el('source-excerpt').hidden,true);
+  rowClick(h,0);assert.equal(h.verifications[1].path,'b.as');
+  await h.verified(1);assert.equal(h.requests.length,2);
+  assert.equal(h.el('group-analyze').disabled,false);
+  h.el('dialect-profile').fire('change');await flush();
+  assert.equal(h.el('group-results').hidden,true);assert.equal(h.el('graph-host').hidden,true);
+  assert.equal(h.el('group-analyze').disabled,true);
+});
+
+test('group failures are explicit and stale results cannot cross scope changes',async()=>{
+  const h=await harness();h.el('scope-mode').value='repository';h.el('scope-mode').fire('change');await flush();
+  const manifest=scopeResponse('repository','atlas',['a.as','b.as']);
+  h.el('scope-preview').fire('click');await flush();h.requests[0].resolve(response(manifest));await flush();
+  h.el('group-analyze').fire('click');await flush();
+  const failed={schema:'code-analyzer.group-analysis@1',manifest,files:[{path:'a.as',language:'atlas',provider_id:'atlas',status:'failed',error:'unavailable'},{path:'b.as',language:'atlas',provider_id:'atlas',status:'stale',error:'changed'}],counts:{analyzed:0,failed:1,stale:1},complete:false,membership_current:false,graphs:{}};
+  h.requests[1].resolve(response(failed));await flush();
+  assert.match(h.el('group-status').textContent,/1 failed · 1 stale/);assert.match(h.el('group-status').textContent,/membership changed/);
+  assert.ok(h.el('group-files').children.every(b=>b.disabled));
+  h.el('group-analyze').fire('click');await flush();
+  h.el('language').value='python';h.el('language').fire('change');await flush();
+  h.requests[2].resolve(response(failed));await flush();assert.equal(h.el('group-results').hidden,true);
+  assert.equal(h.el('group-analyze').disabled,true);
+});
+
+test('combined provider graphs validate with the actual shared graph contract', {skip:!fs.existsSync(sharedPath)},async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const python=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile
+from pathlib import Path
+from code_analyzer.group_analysis import analyze_source_group
+from code_analyzer.language_providers.inventory import resolve_source_scope
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)
+    for p in ('one.as','two.as'): (root/p).write_text('BEGIN$\nMEASURE X$\nEND$')
+    for p in ('one.py','two.py'): (root/p).write_text('def f():\n    return 1\n')
+    groups=[]
+    for lang in ('atlas','python'):
+        manifest=resolve_source_scope(root,{'mode':'repository','language':lang})
+        result=analyze_source_group(root,{'scope':manifest['scope'],'selection_id':manifest['selection_id']})
+        groups.extend(v['graph_view'] for v in result['graphs'].values())
+    print(json.dumps(groups))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(python.status,0,python.stderr);const views=JSON.parse(python.stdout);assert.equal(views.length,5);
+  for(const view of views){const validated=shared.validateInteractiveGraphView(view);assert.equal(validated.nodes.length,view.nodes.length);assert.equal(validated.edges.length,view.edges.length);assert.ok(validated.edges.every(e=>!e.traceable));}
+});

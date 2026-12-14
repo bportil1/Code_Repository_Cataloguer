@@ -203,10 +203,11 @@
             <div class="atlas-actions">
               <button id="atlas-scope-clear" type="button" hidden>Clear selection</button>
               <button id="atlas-scope-preview" type="button">Resolve scope</button>
+              <button id="atlas-group-analyze" type="button" disabled>Analyze reviewed group</button>
             </div>
             <label for="atlas-scope-members">Resolved source manifest</label>
             <textarea id="atlas-scope-members" rows="6" readonly spellcheck="false" wrap="off" hidden></textarea>
-            <p class="muted">Path filters and pages affect browsing only. Group parsing is not yet available; resolve the complete scope here or switch to Single file to analyze.</p>
+            <p class="muted">Path filters and pages affect browsing only. Resolve the complete scope before group analysis. The current ATLAS parser settings apply to every selected ATLAS file.</p>
           </div>
           <label for="atlas-filter">Filter paths</label>
           <input id="atlas-filter" type="search" placeholder="e.g. program.as or module.py">
@@ -242,6 +243,11 @@
         <section class="panel atlas-results-panel">
           <h3>Structural analysis</h3>
           <p id="atlas-analysis-status" class="muted" role="status">Select a source file to run its parser.</p>
+          <section id="atlas-group-results" hidden aria-label="Group analysis results">
+            <h4>Group analysis</h4>
+            <p id="atlas-group-status" role="status" class="muted"></p>
+            <div id="atlas-group-files" class="atlas-file-list"></div>
+          </section>
           <div id="atlas-overview"></div>
           <details id="atlas-coverage-panel" hidden>
             <summary>Structural coverage and effective parser settings</summary>
