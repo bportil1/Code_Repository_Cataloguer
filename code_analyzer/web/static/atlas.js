@@ -97,6 +97,37 @@
       ? JSON.stringify(data, null, 2) : "";
   });
 
+  const relationshipPanel = byId("atlas-group-relationships");
+  const relationshipSummary = byId("atlas-group-relationship-summary");
+  const relationshipEvidence = byId("atlas-group-relationship-evidence");
+  const relationshipPrev = byId("atlas-group-relationship-prev");
+  const relationshipNext = byId("atlas-group-relationship-next");
+  const relationshipPage = byId("atlas-group-relationship-page");
+  let relationshipOffset = 0;
+  function renderRelationships() {
+    if (!relationshipPanel || !relationshipEvidence || !relationshipSummary || !relationshipPage || !relationshipPrev || !relationshipNext) return;
+    const data = groupResult?.relationship_evidence;
+    const valid = data?.schema === "code-analyzer.relationship-evidence@1" &&
+      data.analysis_revision === groupResult?.analysis_revision && Array.isArray(data.records);
+    relationshipPanel.hidden = !valid;
+    if (!valid) {
+      relationshipPanel.open = false;
+      relationshipSummary.textContent = relationshipEvidence.textContent = relationshipPage.textContent = "";
+      return;
+    }
+    const total = data.records.length;
+    relationshipSummary.textContent = `${total} records · ${data.scope_coverage} scope coverage. ` +
+      Object.entries(data.summary.kinds).map(([k,v]) => `${k}: ${v}`).join(" · ") +
+      ". " + data.limitations.join(" ");
+    relationshipPrev.disabled = relationshipOffset === 0;
+    relationshipNext.disabled = relationshipOffset + 100 >= total;
+    relationshipPage.textContent = `${total ? relationshipOffset + 1 : 0}–${Math.min(total, relationshipOffset + 100)} of ${total}`;
+    relationshipEvidence.textContent = relationshipPanel.open ? JSON.stringify(data.records.slice(relationshipOffset, relationshipOffset + 100), null, 2) : "";
+  }
+  relationshipPanel?.addEventListener("toggle", renderRelationships);
+  relationshipPrev?.addEventListener("click", () => { relationshipOffset = Math.max(0, relationshipOffset - 100); renderRelationships(); });
+  relationshipNext?.addEventListener("click", () => { if (relationshipOffset + 100 < (groupResult?.relationship_evidence?.records?.length || 0)) relationshipOffset += 100; renderRelationships(); });
+
   const systemPanel = byId("atlas-system-panel");
   const systemMode = byId("atlas-system-mode");
   const systemHost = byId("atlas-system-host");
@@ -355,6 +386,8 @@
       clearAnalysis();
     }
     groupResult = null;
+    relationshipOffset = 0;
+    renderRelationships();
     groupPanel.hidden = true;
     groupFiles.replaceChildren();
     groupStatus.textContent = "";
@@ -461,6 +494,8 @@
         throw new Error("Invalid or mismatched group analysis response");
       }
       groupResult = result;
+      relationshipOffset = 0;
+      renderRelationships();
       const {analyzed, failed, stale} = result.counts;
       const graph = result.graphs?.ast_graph_view?.graph_view;
       const cross = result.cross_file_candidates;

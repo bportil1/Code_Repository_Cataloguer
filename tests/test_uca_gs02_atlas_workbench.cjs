@@ -825,3 +825,22 @@ with tempfile.TemporaryDirectory() as folder:
   h.el('edge-endpoints').children[1].fire('click');await h.verified(1);h.flushFrames();
   assert.equal(h.el('source-excerpt').textContent,'APPLY A$');
 });
+
+test('common relationship evidence pages are revision-scoped and clear with group scope', async()=>{
+  const data=systemFixture('atlas');const h=await harness();
+  const evidence=data.relationship_evidence;
+  assert.ok(evidence.records.length>0);
+  const seed=evidence.records[0];
+  evidence.records=Array.from({length:205},(_,i)=>({...seed,id:`test-${i}`}));
+  evidence.summary.record_count=205;
+  await loadSystem(h,data);
+  assert.equal(h.el('group-relationships').hidden,false);
+  h.el('group-relationships').open=true;h.el('group-relationships').fire('toggle');
+  assert.equal(JSON.parse(h.el('group-relationship-evidence').textContent).length,100);
+  h.el('group-relationship-next').fire('click');h.el('group-relationship-next').fire('click');
+  assert.equal(JSON.parse(h.el('group-relationship-evidence').textContent).length,5);
+  assert.equal(h.el('group-relationship-next').disabled,true);
+  h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
+  assert.equal(h.el('group-relationships').hidden,true);
+  assert.equal(h.el('group-relationship-evidence').textContent,'');
+});

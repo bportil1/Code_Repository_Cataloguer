@@ -14,6 +14,7 @@ from .language_providers._atlas_engine.dialect import analysis_config_from_diale
 from .source_analysis import atlas_syntax_response, python_syntax_response
 from .atlas_group_resolution import POLICY, resolve_group_candidates
 from .group_graph_presentation import system_graph_view
+from .relationship_evidence import SCHEMA as RELATIONSHIP_SCHEMA, build_relationship_evidence
 
 SCHEMA = 'code-analyzer.group-analysis@1'
 LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate',
@@ -164,7 +165,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
         membership_current = resolve_source_scope(base, manifest['scope'], **options)['selection_id'] == manifest['selection_id']
     except (ValueError, OSError):
         membership_current = False
-    revision_parts = [repository_id, manifest['selection_id'], [list(extra_excludes), use_gitignore], request.get('dialect'),
+    revision_parts = [RELATIONSHIP_SCHEMA, repository_id, manifest['selection_id'], [list(extra_excludes), use_gitignore], request.get('dialect'),
                         membership_current, [(r['source_id'], r['status'], r.get('source_sha256'),
                         r.get('analysis', {}).get('ast_graph_view', {}).get('source_revision'), r.get('error')) for r in files]]
     if policy != 'disabled':
@@ -193,7 +194,9 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
                     for r in files if r['status'] == 'analyzed' and 'control_flow_view' in r['analysis'])}} if flow_revisions else {}),
             'system_graph': system_graph_view(files, graphs, revision, complete=complete, candidates=candidates),
             'complete': complete, 'cross_file_policy': policy,
-            'cross_file_candidates': candidates, 'cross_file_resolution': candidates is not None, 'atomic_snapshot': False}
+            'cross_file_candidates': candidates, 'cross_file_resolution': candidates is not None,
+            'relationship_evidence': build_relationship_evidence(files, revision=revision, complete=complete,
+                                                                 cross_candidates=candidates), 'atomic_snapshot': False}
 
 
 def analyze_and_index_group(index, request):

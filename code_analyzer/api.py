@@ -132,6 +132,10 @@ class CodeAnalyzer:
     def group_index_status(self, revision: str) -> dict:
         return self._source_index().group_status(revision)
 
+    def lookup_relationship_evidence(self, revision: str, **filters) -> dict:
+        """Query normalized relationship occurrences for a retained group revision."""
+        return self._source_index().lookup_relationships(revision, **filters)
+
     def lookup_group_evidence(self, revision: str, **filters) -> dict:
         return self._source_index().lookup_group(revision, **filters)
 

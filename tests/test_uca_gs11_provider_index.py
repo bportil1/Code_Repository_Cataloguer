@@ -212,6 +212,7 @@ def test_group_index_route_and_persistence_failure(tmp_path, monkeypatch):
     result = analyze(); assert result['source_index']['state'] == 'indexed'
     data[0] = {'revision': result['analysis_revision'], 'collection': 'files'}
     assert query()['total'] == 1
+    data[0] = {'action':'relationships', 'revision':result['analysis_revision']}; assert query()['schema'] == 'code-analyzer.relationship-evidence@1'
     data[0] = {'action':'revisions'}; assert query()['total'] == 1
     data[0] = {'action':'status', 'revision':result['analysis_revision']}; assert query()['state'] == 'current'
     data[0] = {'action':'unknown'}; assert query()[1] == 400

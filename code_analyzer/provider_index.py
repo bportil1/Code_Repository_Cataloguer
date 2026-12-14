@@ -9,6 +9,7 @@ from .group_analysis import SCHEMA, LENSES, _digest, _local_identity
 from .language_providers.inventory import resolve_source_scope
 from .language_providers.navigation import verify_source_revision
 from .source_index import SourceIndexError, _like, _page
+from .relationship_evidence import SCHEMA as RELATIONSHIP_SCHEMA, build_relationship_evidence
 
 INDEX_SCHEMA = 'code-analyzer.provider-index@1'
 DDL = '''
@@ -33,6 +34,14 @@ CREATE TABLE IF NOT EXISTS provider_edges (
  FOREIGN KEY(revision, source_id) REFERENCES provider_files(revision, source_id) ON DELETE CASCADE,
  FOREIGN KEY(revision, lens, source_node) REFERENCES provider_nodes(revision, lens, id) ON DELETE CASCADE,
  FOREIGN KEY(revision, lens, target_node) REFERENCES provider_nodes(revision, lens, id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS provider_relationships (
+ revision TEXT NOT NULL, id TEXT NOT NULL, source_id TEXT NOT NULL, lens TEXT NOT NULL,
+ source_node TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, evidence_json TEXT NOT NULL,
+ PRIMARY KEY(revision,id),
+ FOREIGN KEY(revision,source_id) REFERENCES provider_files(revision,source_id) ON DELETE CASCADE,
+ FOREIGN KEY(revision,lens,source_node) REFERENCES provider_nodes(revision,lens,id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS provider_relationships_kind ON provider_relationships(revision,kind,status);
+CREATE INDEX IF NOT EXISTS provider_relationships_source ON provider_relationships(revision,source_id);
 CREATE INDEX IF NOT EXISTS provider_nodes_kind ON provider_nodes(revision, lens, kind, name);
 CREATE INDEX IF NOT EXISTS provider_nodes_source ON provider_nodes(revision, source_id, line_start, line_end);
 CREATE INDEX IF NOT EXISTS provider_edges_from ON provider_edges(revision, lens, source_node, kind);
@@ -107,6 +116,9 @@ def record_group(index, group):
     if set(group['graphs']) != expected_lenses:
         raise SourceIndexError('Incomplete group graph inventory')
     cross = group.get('cross_file_candidates')
+    relationships = group.get('relationship_evidence')
+    if relationships != build_relationship_evidence(files, revision=revision, complete=group['complete'], cross_candidates=cross):
+        raise SourceIndexError('Relationship evidence differs from retained provider artifacts')
     cross_outcomes = {} if cross is None else {
         (r['reference']['source_id'], r['reference']['local_id']): r for r in cross['references']}
     by_source = {}
@@ -136,7 +148,7 @@ def record_group(index, group):
         conn.execute('DELETE FROM provider_revisions WHERE revision=?', (revision,))
         conn.execute('INSERT INTO provider_revisions VALUES (?,?,?,?,?,?,?,?,?)',
                      (revision, INDEX_SCHEMA, group['repository_id'], _json(manifest), _json(_options(index)),
-                      _json({'dialect': group.get('dialect'), **({
+                      _json({'dialect': group.get('dialect'), 'relationship_evidence': {k: v for k, v in relationships.items() if k != 'records'}, **({
                           'cross_file_policy': cross['policy'], 'cross_file_summary': cross['summary'],
                           'cross_file_coverage': cross['coverage']} if cross is not None else {})}), int(group['complete']), int(group['membership_current']), _json(group['counts'])))
         conn.executemany('INSERT INTO provider_files VALUES (?,?,?,?,?,?,?,?,?,?)', file_rows)
@@ -197,7 +209,19 @@ def record_group(index, group):
                                   'traceable': edge.get('traceable', False)}))
             conn.executemany('INSERT INTO provider_edges VALUES (?,?,?,?,?,?,?,?,?)', edges())
             node_count += len(view['nodes']); edge_count += len(view['edges'])
+        def relationship_rows():
+            for record in relationships['records']:
+                source = record['source']
+                for endpoint in [source, *record['targets']]:
+                    match = conn.execute('SELECT source_id,local_id FROM provider_nodes WHERE revision=? AND lens=? AND id=?',
+                                         (revision, endpoint['lens'], endpoint['graph_node_id'])).fetchone()
+                    if match is None or tuple(match) != (endpoint['source_id'], endpoint['local_id']):
+                        raise SourceIndexError('Relationship endpoint lacks graph evidence')
+                yield (revision, record['id'], source['source_id'], source['lens'], source['graph_node_id'],
+                       record['kind'], record['status'], _json(record))
+        conn.executemany('INSERT INTO provider_relationships VALUES (?,?,?,?,?,?,?,?)', relationship_rows())
     return {'schema': INDEX_SCHEMA, 'state': 'indexed', 'revision': revision,
+            'relationships': relationships['summary']['record_count'],
             'files': len(files), 'nodes': node_count, 'edges': edge_count, 'complete': group['complete']}
 
 
@@ -303,3 +327,32 @@ def lookup_group(index, revision, *, collection='nodes', lens=None, language=Non
                             [*args, limit, offset])
         return {'schema': INDEX_SCHEMA, 'status': status, 'total': total, 'limit': limit,
                 'offset': offset, 'items': [_unpack(row) for row in rows]}
+
+
+def lookup_relationships(index, revision, *, kind=None, status=None, path=None, record_id=None,
+                         limit=100, offset=0, allow_historical=False):
+    revision = _revision(revision)
+    limit, offset = _page(limit, offset)
+    if type(allow_historical) is not bool:
+        raise ValueError('allow_historical must be boolean')
+    clauses, args = ['r.revision=?'], [revision]
+    for column, value in [('r.kind', kind), ('r.status', status), ('f.path', path), ('r.id', record_id)]:
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValueError('Relationship filters must be strings')
+            clauses.append(column + '=?'); args.append(value)
+    base = (' FROM provider_relationships r JOIN provider_files f ON f.revision=r.revision '
+            'AND f.source_id=r.source_id WHERE ' + ' AND '.join(clauses))
+    with index._read() as conn:
+        row = _get_revision(index, conn, revision)
+        metadata = json.loads(row['configuration_json']).get('relationship_evidence')
+        if not metadata or metadata.get('schema') != RELATIONSHIP_SCHEMA:
+            raise SourceIndexError('Revision predates relationship indexing; reanalyze source scope')
+        freshness = _status(index, conn, row)
+        if freshness['state'] != 'current' and not allow_historical:
+            raise SourceIndexError(f"Group index is {freshness['state']}; reanalyze or explicitly request historical evidence")
+        total = conn.execute('SELECT COUNT(*)' + base, args).fetchone()[0]
+        rows = conn.execute('SELECT r.evidence_json' + base + ' ORDER BY f.path,r.id LIMIT ? OFFSET ?',
+                            [*args, limit, offset])
+        return {**metadata, 'status': freshness, 'total': total, 'limit': limit, 'offset': offset,
+                'items': [json.loads(r[0]) for r in rows]}
