@@ -13,6 +13,7 @@ from .language_providers.navigation import SourceChangedError, verify_source_rev
 from .language_providers._atlas_engine.dialect import analysis_config_from_dialect
 from .source_analysis import atlas_syntax_response, python_syntax_response
 from .atlas_group_resolution import POLICY, resolve_group_candidates
+from .group_graph_presentation import system_graph_view
 
 SCHEMA = 'code-analyzer.group-analysis@1'
 LENSES = {'ast_graph_view': 'syntax', 'source_sequence_view': 'syntax', 'graph_view': 'candidate'}
@@ -178,6 +179,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
             'analysis_revision': revision, 'membership_current': membership_current,
             'scan_options': [list(extra_excludes), use_gitignore], 'dialect': request.get('dialect'),
             'files': files, 'counts': counts, 'graphs': graphs,
+            'system_graph': system_graph_view(files, graphs, revision, complete=complete, candidates=candidates),
             'complete': complete, 'cross_file_policy': policy,
             'cross_file_candidates': candidates, 'cross_file_resolution': candidates is not None, 'atomic_snapshot': False}
 

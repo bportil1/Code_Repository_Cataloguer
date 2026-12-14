@@ -259,6 +259,37 @@
               <pre id="atlas-group-candidate-evidence"></pre>
             </details>
             <div id="atlas-group-files" class="atlas-file-list"></div>
+            <section id="atlas-system-panel" class="atlas-graph-panel" aria-label="Group graph" hidden>
+              <h4>System and repository graph</h4>
+              <label for="atlas-system-mode">Group view</label>
+              <select id="atlas-system-mode">
+                <option value="system">File overview and candidate links</option>
+                <option value="ast_graph_view">Combined detailed AST</option>
+                <option value="source_sequence_view">Combined source sequence</option>
+                <option value="graph_view">Combined ATLAS candidate relationships</option>
+              </select>
+              <p id="atlas-system-status" class="muted" role="status"></p>
+              <button id="atlas-system-retry" type="button" hidden>Retry group viewer</button>
+              <div id="atlas-system-host" hidden></div>
+              <details id="atlas-system-records-panel">
+                <summary>Browse graph records without the viewer</summary>
+                <label for="atlas-system-filter">Filter nodes and relationships</label>
+                <input id="atlas-system-filter" type="search" placeholder="File, kind, or name">
+                <div id="atlas-system-records" class="atlas-file-list"></div>
+                <div class="atlas-actions">
+                  <button id="atlas-system-prev" type="button">Previous</button>
+                  <span id="atlas-system-page" class="muted"></span>
+                  <button id="atlas-system-next" type="button">Next</button>
+                </div>
+              </details>
+              <section id="atlas-system-detail" aria-live="polite" hidden>
+                <h4>Selected group graph evidence</h4>
+                <pre id="atlas-system-evidence"></pre>
+                <div id="atlas-system-actions" class="atlas-actions"></div>
+                <div id="atlas-system-candidate-list" class="atlas-file-list"></div>
+              </section>
+              <p class="muted">Group graphs represent the retained analysis revision, not live source or verified execution. Selecting a node opens its retained source below; select a relationship to choose an endpoint. File-pair edges summarize candidate relationships; all alternatives are retained in the detailed candidate view.</p>
+            </section>
           </section>
           <div id="atlas-overview"></div>
           <details id="atlas-coverage-panel" hidden>

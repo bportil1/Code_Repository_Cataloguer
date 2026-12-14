@@ -93,7 +93,259 @@
       ? JSON.stringify(data, null, 2) : "";
   });
 
+  const systemPanel = byId("atlas-system-panel");
+  const systemMode = byId("atlas-system-mode");
+  const systemHost = byId("atlas-system-host");
+  const systemStatus = byId("atlas-system-status");
+  const systemRetry = byId("atlas-system-retry");
+  const systemDetail = byId("atlas-system-detail");
+  const systemEvidence = byId("atlas-system-evidence");
+  const systemActions = byId("atlas-system-actions");
+  const systemCandidates = byId("atlas-system-candidate-list");
+  const systemFilter = byId("atlas-system-filter");
+  const systemRecords = byId("atlas-system-records");
+  const systemPrev = byId("atlas-system-prev");
+  const systemNext = byId("atlas-system-next");
+  const systemPage = byId("atlas-system-page");
+  let systemAttempt = 0, systemWorkbench = null, systemContext = null, systemSelected = null;
+  let systemOffset = 0;
+  const fileLens = {ast_graph_view: "syntax", source_sequence_view: "sequence", graph_view: "candidate"};
+
+  function clearSystemSelection() {
+    systemSelected = null;
+    systemDetail.hidden = true;
+    systemEvidence.textContent = "";
+    systemActions.replaceChildren();
+    systemCandidates.replaceChildren();
+  }
+
+  function clearSystem() {
+    ++systemAttempt;
+    systemContext = null;
+    const previous = systemWorkbench;
+    systemWorkbench = null;
+    previous?.destroy();
+    systemHost.replaceChildren();
+    systemHost.hidden = true;
+    systemPanel.hidden = true;
+    systemRetry.hidden = true;
+    systemStatus.textContent = "";
+    systemRecords.replaceChildren();
+    clearSystemSelection();
+    systemOffset = 0;
+  }
+
+  function openGroupFile(result, row, lens = null, target = null, verify = false) {
+    if (groupResult !== result || !reviewedScope || row.status !== "analyzed" || !result.files.includes(row)) return;
+    const selectedGeneration = ++generation;
+    clearAnalysis();
+    selectedPath = row.path;
+    for (const button of groupFiles.querySelectorAll("button")) {
+      button.setAttribute("aria-current", String(button.getAttribute("data-source-path") === row.path));
+    }
+    try {
+      displayAnalysis(row.analysis, row.path, row.language, selectedGeneration, lens);
+      if (target) {
+        const available = target.kind === "node" ? records.nodes.has(target.id) : records.edges.has(target.id);
+        if (!available) throw new Error("Group record missing from retained source artifact");
+        void selectRecord(target.kind, target.id);
+      } else if (verify) void verifySelection(null, ++selectionSerial);
+    } catch (error) {
+      clearAnalysis(); runStatus.textContent = error.message;
+    }
+  }
+
+  function renderSystemRecords() {
+    const ctx = systemContext;
+    systemRecords.replaceChildren();
+    if (!ctx) return;
+    const term = systemFilter.value.trim().toLowerCase();
+    const entries = ctx.entries.filter(entry => !term || entry.search.includes(term));
+    const page = entries.slice(systemOffset, systemOffset + pageSize);
+    for (const entry of page) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = entry.label;
+      button.setAttribute("aria-selected", String(systemSelected?.id === entry.record.id));
+      button.addEventListener("click", () => {
+        if (systemContext !== ctx) return;
+        systemWorkbench?.viewer.select(entry.kind, entry.record.id, {emitSelection:false});
+        inspectSystemRecord(ctx, entry.kind, entry.record.id);
+      });
+      systemRecords.appendChild(button);
+    }
+    systemPage.textContent = entries.length ? `${systemOffset + 1}–${systemOffset + page.length} / ${entries.length} records` : "0 records";
+    systemPrev.disabled = systemOffset === 0;
+    systemNext.disabled = systemOffset + pageSize >= entries.length;
+  }
+
+  function inspectSystemRecord(ctx, kind, id) {
+    if (systemContext !== ctx || groupResult !== ctx.result) return;
+    const record = (kind === "node" ? ctx.nodes : ctx.edges).get(id);
+    const mapping = ctx.evidence.get(id);
+    if (!record || !mapping) return;
+    clearSystemSelection();
+    systemSelected = {kind, id};
+    const active = () => systemContext === ctx && groupResult === ctx.result &&
+      systemSelected?.kind === kind && systemSelected.id === id;
+    const row = ctx.files.get(mapping.source_id);
+    const fileSummary = file => file && ({path:file.path, source_id:file.source_id, status:file.status,
+      source_sha256:file.source_sha256, error:file.error});
+    const detail = {analysis_revision:ctx.result.analysis_revision, complete:ctx.result.complete,
+      membership_current:ctx.result.membership_current, record, mapping, file:fileSummary(row)};
+    function button(parent, label, action) {
+      const el = document.createElement("button");
+      el.type = "button"; el.textContent = label;
+      el.addEventListener("click", () => { if (active()) action(); });
+      parent.appendChild(el);
+    }
+    function open(label, m, localKind = null, preferredLens = fileLens[ctx.lens]) {
+      const file = ctx.files.get(m?.source_id);
+      if (!file || file.status !== "analyzed") return;
+      button(systemActions, `${label}: ${file.path}`, () => openGroupFile(ctx.result, file, preferredLens,
+        localKind ? {kind:localKind,id:m.local_id} : null, true));
+    }
+    function openNode(label, nodeId) {
+      const m = ctx.evidence.get(nodeId);
+      if (m) open(label, m, m.kind === "node" ? "node" : null);
+    }
+    // Group selection and the file inspector are distinct, but a new group
+    // selection must not leave a previous source highlight looking current.
+    ++generation;
+    selectedPath = null;
+    clearAnalysis();
+    for (const button of groupFiles.querySelectorAll("button")) button.setAttribute("aria-current", "false");
+    if (kind === "node") {
+      const localKind = mapping.kind === "node" ? "node" : null;
+      open(mapping.kind === "file" ? "Inspect file" : "Locate record", mapping, localKind);
+      if (row?.status === "analyzed") openGroupFile(ctx.result, row, fileLens[ctx.lens],
+        localKind ? {kind:localKind,id:mapping.local_id} : null, true);
+      else runStatus.textContent = "Selected file is unavailable or stale; inspect group status above.";
+    } else if (mapping.kind === "file_pair") {
+      const detailed = ctx.result.graphs?.graph_view;
+      const cross = new Map((detailed?.evidence || []).filter(e => e.kind === "cross_file_edge").map(e => [e.id,e]));
+      detail.candidate_count = mapping.candidate_edge_ids.length;
+      // Browse every candidate on explicit pages, rather than constructing a
+      // large DOM all at once. The artifact and file pair count are unchanged.
+      function renderPairPage(start) {
+        if (!active()) return;
+        systemCandidates.replaceChildren();
+        const total = mapping.candidate_edge_ids.length;
+        const page = mapping.candidate_edge_ids.slice(start,start+pageSize);
+        for (const candidateId of page) {
+          const evidence = cross.get(candidateId)?.cross_file_record;
+          const pair = document.createElement("div");
+          const title = document.createElement("p");
+          title.textContent = evidence ? `${evidence.reference.name} → ${evidence.target.name} (${evidence.status})` :
+            `Candidate evidence unavailable: ${candidateId}`;
+          pair.appendChild(title);
+          if (evidence) for (const [label, endpoint] of [["Locate reference",evidence.reference],["Locate declaration",evidence.target]]) {
+            const file = ctx.files.get(endpoint.source_id);
+            if (file?.status === "analyzed") button(pair, `${label}: ${file.path}`, () =>
+              openGroupFile(ctx.result,file,"candidate",{kind:"node",id:endpoint.local_id},true));
+          }
+          systemCandidates.appendChild(pair);
+        }
+        if (total > pageSize) {
+          const controls = document.createElement("div");
+          controls.className = "atlas-actions";
+          if (start > 0) button(controls,"Previous candidates",() => renderPairPage(Math.max(0,start-pageSize)));
+          addLine(controls,"Candidates",`${start+1}–${start+page.length} / ${total}`);
+          if (start+pageSize < total) button(controls,"Next candidates",() => renderPairPage(start+pageSize));
+          systemCandidates.appendChild(controls);
+        }
+      }
+      renderPairPage(0);
+      open("Inspect source file", {source_id:mapping.file_pair.source_id});
+      open("Inspect target file", {source_id:mapping.file_pair.target_id});
+    } else {
+      // Resolve each endpoint independently, including cross-file candidates.
+      detail.source = fileSummary(ctx.files.get(ctx.evidence.get(record.source)?.source_id));
+      detail.target = fileSummary(ctx.files.get(ctx.evidence.get(record.target)?.source_id));
+      openNode("Locate source endpoint", record.source);
+      openNode("Locate target endpoint", record.target);
+      if (mapping.kind === "edge") open("Inspect original relationship", mapping, "edge");
+    }
+    if (kind === "edge") runStatus.textContent = "Choose an endpoint or original relationship above to inspect retained source evidence.";
+    systemEvidence.textContent = JSON.stringify(detail, null, 2);
+    systemDetail.hidden = false;
+    renderSystemRecords();
+  }
+
+  async function showSystem(result, lens) {
+    clearSystem();
+    const entry = lens === "system" ? result.system_graph : result.graphs?.[lens];
+    const view = entry?.graph_view;
+    if (!view || !Array.isArray(entry.evidence) || !Array.isArray(view.nodes) || !Array.isArray(view.edges)) return;
+    systemPanel.hidden = false;
+    systemMode.value = lens;
+    const attempt = systemAttempt;
+    const files = new Map(result.files.map(row => [row.source_id,row]));
+    const nodes = new Map(view.nodes.map(n => [n.id,n]));
+    const edges = new Map(view.edges.map(e => [e.id,e]));
+    const evidence = new Map(entry.evidence.map(e => [e.id,e]));
+    if (view.source_revision !== result.analysis_revision || files.size !== result.files.length ||
+        nodes.size !== view.nodes.length || edges.size !== view.edges.length ||
+        evidence.size !== entry.evidence.length || evidence.size !== nodes.size + edges.size ||
+        [...nodes.keys(),...edges.keys()].some(id => !files.has(evidence.get(id)?.source_id)) ||
+        view.edges.some(e => !nodes.has(e.source) || !nodes.has(e.target))) {
+      systemStatus.textContent = "Group graph evidence is invalid or belongs to a different analysis revision.";
+      return;
+    }
+    const roots = new Map(entry.evidence.filter(record => record.kind === "file").map(record => [record.source_id,record.id]));
+    const entries = [...view.nodes.map(record => ({kind:"node",record})),...view.edges.map(record => ({kind:"edge",record}))];
+    for (const item of entries) {
+      const path = files.get(evidence.get(item.record.id).source_id).path;
+      const endpoints = item.kind === "edge" ? ` · ${nodes.get(item.record.source).label} → ${nodes.get(item.record.target).label}` : "";
+      item.label = `${path} · ${item.record.kind} · ${item.record.label || item.record.id}${endpoints}`;
+      item.search = item.label.toLowerCase();
+    }
+    const ctx = systemContext = {result,lens,view,files,nodes,edges,evidence,entries,roots};
+    systemFilter.value = "";
+    renderSystemRecords();
+    const active = () => groupResult === result && systemContext === ctx && attempt === systemAttempt;
+    const summary = `${view.nodes.length} nodes · ${view.edges.length} relationships · ${result.complete ? "complete reviewed scope" : "partial analysis"}. ` +
+      (lens === "system" ? "All reviewed file statuses; links are unverified ATLAS candidates only." : "Retained file graphs; no verified execution or dependency claims.");
+    systemStatus.textContent = summary;
+    if (!view.nodes.length) return;
+    try {
+      const api = await window.CodeAnalyzerSharedGraph.load();
+      if (!active()) return;
+      systemHost.hidden = false;
+      systemWorkbench = api.mountInteractiveGraphWorkbench(systemHost,view,{
+        renderMode:"viewport",allowProgressiveRendering:true,edgeAnnotations:true,showEdgeAnnotationControl:true,
+        onSelect:event => {
+          if (!active() || event.view_id !== view.view_id || event.source_revision !== view.source_revision ||
+              event.graph_role !== view.graph_role) return;
+          if (event.kind === "node" || event.kind === "edge") inspectSystemRecord(ctx,event.kind,event.id);
+        },
+      });
+      if (systemSelected) systemWorkbench.viewer.select(systemSelected.kind,systemSelected.id,{emitSelection:false});
+    } catch (error) {
+      if (!active()) return;
+      systemWorkbench?.destroy(); systemWorkbench = null;
+      systemHost.replaceChildren(); systemHost.hidden = true;
+      systemRetry.hidden = false;
+      systemStatus.textContent = `${summary} Shared viewer unavailable: ${error.message}. Browse graph records or individual files below.`;
+    }
+  }
+
+  systemMode.addEventListener("change", () => {
+    if (!groupResult) return;
+    ++generation;
+    selectedPath = null;
+    clearAnalysis();
+    for (const button of groupFiles.querySelectorAll("button")) button.setAttribute("aria-current", "false");
+    runStatus.textContent = "Select a group record to inspect retained file evidence.";
+    void showSystem(groupResult,systemMode.value);
+  });
+  systemRetry.addEventListener("click", () => { if (groupResult) void showSystem(groupResult,systemMode.value); });
+  systemFilter.addEventListener("input", () => { systemOffset = 0; renderSystemRecords(); });
+  systemPrev.addEventListener("click", () => { systemOffset = Math.max(0,systemOffset-pageSize); renderSystemRecords(); });
+  systemNext.addEventListener("click", () => { if (!systemNext.disabled) { systemOffset += pageSize; renderSystemRecords(); } });
+
   function clearGroup() {
+    clearSystem();
     if (groupResult) {
       selectedPath = null;
       clearAnalysis();
@@ -229,18 +481,23 @@
         button.textContent = `${row.path} — ${row.status}` + (row.error ? `: ${row.error}` :
           ` (${row.analysis.snapshot.diagnostics.length} diagnostics)`);
         button.disabled = row.status !== "analyzed";
+        button.setAttribute("data-source-path", row.path);
+        button.setAttribute("aria-current", "false");
         button.addEventListener("click", () => {
-          if (groupResult !== result || reviewedScope !== manifest || row.status !== "analyzed") return;
-          const selectedGeneration = ++generation;
-          clearAnalysis();
-          selectedPath = row.path;
-          try {
-            displayAnalysis(row.analysis, row.path, row.language, selectedGeneration);
-          } catch (error) {
-            clearAnalysis(); runStatus.textContent = error.message;
-          }
+          const ctx = systemContext;
+          const nodeId = ctx?.result === result && ctx.roots.get(row.source_id);
+          if (nodeId) {
+            systemWorkbench?.viewer.select("node", nodeId, {emitSelection:false});
+            inspectSystemRecord(ctx,"node",nodeId);
+          } else openGroupFile(result, row);
         });
         groupFiles.appendChild(button);
+      }
+      if (result.system_graph) {
+        for (const option of systemMode.querySelectorAll("option")) {
+          option.disabled = option.value !== "system" && !result.graphs?.[option.value];
+        }
+        void showSystem(result, "system");
       }
     } catch (error) {
       if (serial === scopeSerial && current === generation) groupStatus.textContent = error.message;
@@ -731,7 +988,7 @@
     runStatus.textContent = "Parser settings changed. Analyze the selected file again.";
   }
 
-  function displayAnalysis(data, requestedPath, requestedLanguage, current) {
+  function displayAnalysis(data, requestedPath, requestedLanguage, current, preferredLens = null) {
     if (data.snapshot?.language !== requestedLanguage || data.snapshot.relative_path !== requestedPath) {
       throw new Error("Provider returned a mismatched source");
     }
@@ -739,8 +996,10 @@
     candidateView = data.graph_view;
     syntaxView = data.ast_graph_view;
     sequenceView = data.source_sequence_view;
-    graphView = requestedLanguage === "python" ? syntaxView : candidateView;
-    graphMode.value = requestedLanguage === "python" ? "syntax" : "candidate";
+    const views = {syntax:syntaxView, candidate:candidateView, sequence:sequenceView};
+    const initialLens = preferredLens && views[preferredLens] ? preferredLens : requestedLanguage === "python" ? "syntax" : "candidate";
+    graphView = views[initialLens];
+    graphMode.value = initialLens;
     updateLensOptions();
     prepareSource(data);
     const summary = document.createElement("div");

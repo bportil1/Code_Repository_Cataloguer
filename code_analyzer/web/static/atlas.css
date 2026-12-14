@@ -43,3 +43,11 @@
 #atlas-scope-mode, #atlas-scope-directory, #atlas-scope-members { box-sizing: border-box; width: 100%; margin: .4rem 0 .65rem; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: .4rem; padding: .5rem; }
 #atlas-scope-members { font-family: monospace; resize: vertical; }
 #atlas-scope-panel[hidden], #atlas-scope-directory-panel[hidden], #atlas-scope-clear[hidden], #atlas-scope-members[hidden] { display: none !important; }
+
+/* Group lenses use the same shared graph workbench as single-source lenses. */
+#atlas-system-host { min-width: 0; margin-top: .65rem; }
+#atlas-system-host .pah-ig-workbench:not(:fullscreen) .pah-ig-stage { min-height: 28rem; }
+#atlas-system-host .pah-ig-workbench:not(:fullscreen) .pah-interactive-graph { height: max(36rem, 68vh); }
+#atlas-system-evidence { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+#atlas-system-panel[hidden], #atlas-system-host[hidden], #atlas-system-detail[hidden], #atlas-system-retry[hidden] { display: none !important; }
+#atlas-group-files button[aria-current=true] { border-color: var(--accent); background: var(--accent-soft); }

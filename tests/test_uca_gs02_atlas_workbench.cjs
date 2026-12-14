@@ -528,3 +528,166 @@ with tempfile.TemporaryDirectory() as folder:
   assert.equal(edges.length,2);assert.ok(edges.every(e=>!e.traceable));
   assert.equal(validated.edges.length,view.display.coverage.total_edges);
 });
+
+// GS-14 exercises the complete backend group result with the existing DOM harness.
+function systemFixture(lang='atlas') {
+  const {spawnSync}=require('node:child_process');
+  const python=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile,sys
+from pathlib import Path
+from code_analyzer.group_analysis import analyze_source_group
+from code_analyzer.language_providers.inventory import resolve_source_scope
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder); lang=sys.argv[1]
+    if lang=='atlas':
+        (root/'a.as').write_text('CALL A$CALL A$')
+        (root/'b.as').write_text('PROCEDURE A$')
+        (root/'c.as').write_text('PROCEDURE A$')
+        settings={'dialect':{'symbols':{'profile':'illustrative'}}}
+    else:
+        (root/'a.py').write_text('x = 1\n')
+        (root/'b.py').write_text('y = 2\n')
+        settings={}
+    manifest=resolve_source_scope(root,{'mode':'repository','language':lang})
+    result=analyze_source_group(root,{'scope':manifest['scope'],'selection_id':manifest['selection_id'],**settings})
+    print(json.dumps(result))
+`,lang],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(python.status,0,python.stderr);
+  return JSON.parse(python.stdout);
+}
+async function loadSystem(h,data){
+  if(data.manifest.scope.language==='python'){
+    h.el('language').value='python';h.el('language').fire('change');await flush();
+  }
+  h.el('scope-mode').value='repository';h.el('scope-mode').fire('change');await flush();
+  h.el('scope-preview').fire('click');await flush();h.requests[0].resolve(response(data.manifest));await flush();
+  h.el('group-analyze').fire('click');await flush();h.requests[1].resolve(response(data));await flush();
+}
+const graphEvent=(view,kind,id)=>({view_id:view.view_id,source_revision:view.source_revision,graph_role:view.graph_role,kind,id});
+
+test('system overview and detailed group views navigate both cross-file endpoints using retained evidence', {skip:!fs.existsSync(sharedPath)},async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const data=systemFixture();const h=await harness();await loadSystem(h,data);
+  const actual=[];const loader={mountInteractiveGraphWorkbench(...args){const real=shared.mountInteractiveGraphWorkbench(...args);actual.push(real);return real;}};
+  h.loads[0].resolve(loader);await flush();h.flushFrames();
+  const overview=data.system_graph.graph_view;
+  assert.equal(actual[0].viewer.coverage.rendered_nodes,3);assert.equal(overview.edges.length,2);
+  actual[0].viewer.select('edge',overview.edges[0].id);h.flushFrames();
+  assert.equal(h.el('system-candidate-list').children.length,2);
+  const first=h.el('system-candidate-list').children[0];
+  first.children[1].fire('click');await flush();assert.equal(h.verifications[0].path,'a.as');
+  h.loads[1].resolve(loader);await h.verified(0);h.flushFrames();
+  assert.equal(h.el('source-excerpt').textContent,'A');
+  const pair=JSON.parse(h.el('system-evidence').textContent).mapping.file_pair;
+  first.children[2].fire('click');await flush();assert.equal(h.verifications[1].path,pair.target_path);
+  h.loads[2].resolve(loader);await h.verified(1);h.flushFrames();assert.equal(h.el('source-excerpt').textContent,'A');
+  assert.equal(h.requests.length,2); // no additional parsing
+  h.el('system-mode').value='graph_view';h.el('system-mode').fire('change');await flush();
+  assert.equal(h.el('source-excerpt').hidden,true);
+  h.loads[3].resolve(loader);await flush();h.flushFrames();
+  const graph=data.graphs.graph_view.graph_view;const edge=graph.edges.find(e=>e.kind==='candidate_cross_file_reference');
+  actual[3].viewer.select('edge',edge.id);h.flushFrames();
+  const cross=JSON.parse(h.el('system-evidence').textContent).mapping.cross_file_record;
+  assert.equal(cross.status,'ambiguous');assert.equal(h.el('system-actions').children.length,2);
+  h.el('system-actions').children[1].fire('click');await flush();
+  h.loads[4].resolve(loader);await h.verified(2);h.flushFrames();
+  assert.equal(h.el('source-excerpt').textContent,'A');assert.equal(h.verifications[2].path,cross.target.path);
+  actual[3].viewer.select('node',edge.source);await flush();
+  h.loads[5].resolve(loader);await h.verified(3);h.flushFrames();
+  assert.equal(h.verifications[3].path,'a.as');assert.equal(h.el('source-excerpt').textContent,'A');
+  assert.equal(h.el('group-files').children[0].attrs['aria-current'],'true');
+});
+
+test('Python group hierarchy and sequence select the matching original lens without reparsing',async()=>{
+  const data=systemFixture('python');const h=await harness();await loadSystem(h,data);
+  h.loads[0].resolve(h.api);await flush();
+  for(const [i,lens,mode] of [[0,'ast_graph_view','syntax'],[1,'source_sequence_view','sequence']]){
+    h.el('system-mode').value=lens;h.el('system-mode').fire('change');await flush();
+    h.loads[1+i*2].resolve(h.api);await flush();
+    const entry=data.graphs[lens];const record=entry.evidence.find(e=>e.kind==='node'&&e.source_id===data.files[1].source_id&&
+      data.files[1].analysis[lens].nodes.find(n=>n.id===e.local_id)?.label.includes('Assign'));
+    assert.ok(record);const groupMount=h.mounts[h.mounts.length-1];
+    groupMount.options.onSelect(graphEvent(entry.graph_view,'node',record.id));await flush();
+    h.loads[2+i*2].resolve(h.api);await h.verified(i);
+    assert.equal(h.el('graph-mode').value,mode);assert.equal(h.verifications[i].path,'b.py');
+    assert.equal(h.el('source-excerpt').textContent,'y = 2');
+    assert.equal(h.mounts[h.mounts.length-1].selections[0].id,record.local_id);
+  }
+  assert.equal(h.requests.length,2);
+});
+
+test('system viewer failure keeps paged evidence navigation and stale source verification fails closed',async()=>{
+  const data=systemFixture();const h=await harness();await loadSystem(h,data);
+  h.loads[0].reject(new Error('missing renderer'));await flush();
+  assert.match(h.el('system-status').textContent,/viewer unavailable/);assert.equal(h.el('system-retry').hidden,false);
+  h.el('system-filter').value='b.as';h.el('system-filter').fire('input');
+  const button=h.el('system-records').children.find(b=>b.textContent.includes('source_file'));
+  button.fire('click');await flush();assert.equal(h.verifications[0].path,'b.as');
+  h.loads[1].reject(new Error('missing renderer'));h.verifications[0].resolve({ok:false,json:async()=>({error:'changed'})});await flush();
+  assert.equal(h.el('source-text').hidden,true);assert.match(h.el('source-status').textContent,/historical/);
+  h.el('system-retry').fire('click');await flush();
+  h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
+  h.loads[2].resolve(h.api);await flush();
+  assert.equal(h.el('system-panel').hidden,true);assert.equal(h.mounts.length,0);
+  button.fire('click');assert.equal(h.verifications.length,1);
+});
+
+test('late group graph callbacks and old endpoint buttons cannot cross group lens changes',async()=>{
+  const data=systemFixture();const h=await harness();await loadSystem(h,data);
+  h.loads[0].resolve(h.api);await flush();
+  const old=h.mounts[0],view=data.system_graph.graph_view;
+  old.options.onSelect(graphEvent(view,'edge',view.edges[0].id));
+  const stale=h.el('system-candidate-list').children[0].children[1];
+  h.el('system-mode').value='ast_graph_view';h.el('system-mode').fire('change');await flush();
+  assert.equal(old.destroyed,true);stale.fire('click');old.options.onSelect(graphEvent(view,'node',view.nodes[0].id));
+  assert.equal(h.verifications.length,0);
+  h.loads[1].resolve(h.api);await flush();
+  const current=h.mounts[1],currentView=data.graphs.ast_graph_view.graph_view;
+  current.options.onSelect({...graphEvent(currentView,'node',currentView.nodes[0].id),source_revision:'old'});
+  assert.equal(h.verifications.length,0);
+  current.options.onSelect(graphEvent(currentView,'node',currentView.nodes[0].id));await flush();
+  assert.equal(h.verifications.length,1);
+  h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();
+  h.loads[2].resolve(h.api);await h.verified(0);
+  assert.equal(h.el('source-text').hidden,true);assert.equal(h.el('system-panel').hidden,true);
+});
+
+test('partial file overview exposes unavailable member evidence but cannot navigate it',async()=>{
+  const data=systemFixture();const unavailable=data.files[1];unavailable.status='stale';unavailable.error='changed';
+  data.counts={analyzed:2,failed:0,stale:1};data.complete=false;
+  // A projection with an explicitly stale node and no candidate edges.
+  data.system_graph.graph_view.edges=[];
+  data.system_graph.graph_view.display.coverage.total_edges=0;
+  data.system_graph.evidence=data.system_graph.evidence.filter(e=>e.kind==='file');
+  data.system_graph.graph_view.nodes.find(n=>n.label===unavailable.path).group='stale';
+  const h=await harness();await loadSystem(h,data);h.loads[0].resolve(h.api);await flush();
+  const view=data.system_graph.graph_view;const node=view.nodes.find(n=>n.label===unavailable.path);
+  h.mounts[0].options.onSelect(graphEvent(view,'node',node.id));await flush();
+  const evidence=JSON.parse(h.el('system-evidence').textContent);
+  assert.equal(evidence.file.status,'stale');assert.equal(evidence.complete,false);
+  assert.equal(h.el('system-actions').children.length,0);assert.equal(h.verifications.length,0);
+  assert.equal(h.el('source-text').hidden,true);assert.match(h.el('system-status').textContent,/partial analysis/);
+});
+
+test('group record browser exposes records beyond its first presentation page',async()=>{
+  const data=systemFixture();const entry=data.system_graph;
+  // Additional reviewed files and matching file evidence, no invented relationships.
+  const base=data.files[0];
+  for(let i=0;i<101;i++){
+    const path=`extra-${i}.as`,sid=`extra-${i}`;
+    data.manifest.files.push({path,language:base.language,provider_id:base.provider_id});
+    data.files.push({path,language:base.language,provider_id:base.provider_id,source_id:sid,status:'failed',error:'unavailable'});
+    entry.graph_view.nodes.push({id:sid,label:path,kind:'source_file',group:'failed',position:{x:0,y:i*100}});
+    entry.evidence.push({id:sid,kind:'file',source_id:sid,local_id:null});
+  }
+  data.manifest.file_count=data.files.length;data.counts.failed=101;data.complete=false;
+  entry.graph_view.display.coverage.total_nodes=entry.graph_view.nodes.length;
+  const h=await harness();await loadSystem(h,data);h.loads[0].reject(new Error('not mounted'));await flush();
+  assert.equal(h.el('system-records').children.length,100);
+  assert.equal(h.el('system-next').disabled,false);h.el('system-next').fire('click');
+  assert.equal(h.el('system-records').children.length,6);assert.equal(h.el('system-next').disabled,true);
+  h.el('system-filter').value='extra-100.as';h.el('system-filter').fire('input');
+  assert.equal(h.el('system-records').children.length,1);
+  h.el('system-records').children[0].fire('click');
+  assert.equal(JSON.parse(h.el('system-evidence').textContent).file.path,'extra-100.as');
+});
