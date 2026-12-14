@@ -78,7 +78,8 @@ def _records(row):
     details = {entry[key]: entry for collection, key in [('symbols', 'symbol_id'), ('references', 'reference_id')]
                for entry in artifact.get(collection, [])}
     edges = {e['id']: e for e in graph.get('edges', [])}
-    return syntax, candidates, details, edges, artifact.get('configuration', tree.get('configuration', {})), artifact.get('diagnostics', [])
+    scopes = {scope['id']: scope for scope in artifact.get('scopes', [])}
+    return syntax, candidates, details, edges, artifact.get('configuration', tree.get('configuration', {})), artifact.get('diagnostics', []), scopes
 
 
 def record_group(index, group):
@@ -137,15 +138,18 @@ def record_group(index, group):
                 for node in view['nodes']:
                     e = evidence[node['id']]
                     sid, local = e['source_id'], e['local_id']
-                    syntax, candidates, details, _, _, _ = by_source[sid]
+                    syntax, candidates, details, _, _, _, scopes = by_source[sid]
                     record = (candidates if lens == 'graph_view' else syntax).get(local)
                     if e['kind'] != 'file' and record is None:
                         raise SourceIndexError('Graph node lacks provider evidence')
                     span = (record or {}).get('navigation_span', (record or {}).get('span')) or {}
                     detail = details.get(local) if lens == 'graph_view' else None
+                    scope_evidence = {} if not detail or 'scope_id' not in detail else {
+                        'scope_record': scopes.get(detail['scope_id']),
+                        'body_scope_record': scopes.get(detail.get('body_scope_id'))}
                     yield (revision, lens, node['id'], sid, local, node['kind'], (record or {}).get('name') or node['label'],
                            span.get('start', {}).get('line'), span.get('end', {}).get('line'),
-                           _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail}))
+                           _json({'mapping': e, 'provider_record': record, 'candidate_detail': detail, **scope_evidence}))
             conn.executemany('INSERT INTO provider_nodes VALUES (?,?,?,?,?,?,?,?,?,?)', nodes())
             def edges():
                 for edge in view['edges']:

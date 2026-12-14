@@ -223,13 +223,20 @@
               <option value="mixed">Dollar and semicolon</option>
               <option value="custom">Custom tokens</option>
             </select>
+            <label for="atlas-symbol-profile">Declaration and reference rules</label>
+            <select id="atlas-symbol-profile">
+              <option value="custom">Explicit rules only (none by default)</option>
+              <option value="illustrative">Illustrative candidate rules (not verified dialect)</option>
+            </select>
+            <p class="muted">The illustrative vocabulary recognizes DECLARE, PROCEDURE, TEST, LABEL, CALL, GO TO and resource candidates. Select only if applicable to your sources.</p>
             <details>
               <summary>Advanced parser settings</summary>
               <p class="muted">These are explicit lexical conventions, not verified dialect profiles. Supply a JSON object only if needed. Custom mode requires a terminators array.</p>
               <label for="atlas-dialect-options">Optional settings (JSON)</label>
               <textarea id="atlas-dialect-options" rows="5" spellcheck="false" placeholder='{"terminators":["$"],"line_comments":["//"],"block_comments":[["/*","*/"]],"strict":true}'></textarea>
-              <p class="muted">Supported keys: terminators (custom mode only), line_comments, block_comments, doubled_quote_escape, backslash_quote_escape, strict, block_rules. Comment markers are off unless explicitly selected.</p>
+              <p class="muted">Supported keys: terminators (custom mode only), line_comments, block_comments, doubled_quote_escape, backslash_quote_escape, strict, block_rules, symbols. Comment markers are off unless explicitly selected.</p>
               <p class="muted">Block pairing defaults to BEGIN / END candidates. Override with block_rules, e.g. [{"opener":"BEGIN","closer":"END"},{"opener":"IF","closer":"END IF"}], or [] to disable pairing. Rules are lexical, not grammar validation.</p>
+              <p class="muted">Custom symbol rules: {"symbols":{"declaration_heads":[{"kind":"procedure","head":"DEFINE PROCEDURE"}],"reference_introducers":[{"kind":"procedure","head":"CALL"}],"scope_policy":"nearest_candidate"}}. Kinds: variable, procedure, test, label, resource. Rule arrays replace the selected vocabulary; empty arrays disable those rules. Scope matching defaults to file-wide; nearest_candidate is an opt-in structural convention, not verified visibility.</p>
             </details>
           </div>
           <p id="atlas-files-status" class="muted" role="status">Choose Find files to scan the current repository.</p>

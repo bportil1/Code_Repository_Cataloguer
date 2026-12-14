@@ -468,3 +468,22 @@ with tempfile.TemporaryDirectory() as folder:
   assert.equal(python.status,0,python.stderr);const views=JSON.parse(python.stdout);assert.equal(views.length,5);
   for(const view of views){const validated=shared.validateInteractiveGraphView(view);assert.equal(validated.nodes.length,view.nodes.length);assert.equal(validated.edges.length,view.edges.length);assert.ok(validated.edges.every(e=>!e.traceable));}
 });
+
+test('symbol rule selection is explicit, invalidates old analysis and exposes candidate scope evidence',async()=>{
+  const h=await harness(); h.select(0); await h.run();
+  assert.equal(h.requests[0].dialect.symbols,undefined);
+  h.el('symbol-profile').value='illustrative';h.el('symbol-profile').fire('change');
+  await h.complete(0,'a.as');assert.equal(h.loads.length,0);
+  h.el('dialect-options').value='{"symbols":{"scope_policy":"nearest_candidate"}}';h.el('dialect-options').fire('input');
+  await h.run(); assert.deepEqual(h.requests[1].dialect.symbols,{profile:'illustrative',scope_policy:'nearest_candidate'});
+  const data=fixture('a.as');const artifact=data.snapshot.provider_artifact;
+  artifact.graph.nodes[1].kind='reference_candidate';data.snapshot.items[1].kind='reference_candidate';
+  artifact.references=[{reference_id:'op-1',scope_id:'block-1',kind_hint:'procedure',resolution:'unresolved',resolution_basis:'nearest_structural_candidate_scope'}];
+  artifact.scopes=[{id:'block-1',parent_id:'file-scope',status:'paired'}];
+  await h.complete(1,'a.as',data);h.loads[0].resolve(h.api);await flush();
+  h.mounts[0].options.onSelect(event(h.mounts[0],'node','op-1'));
+  const detail=JSON.parse(h.el('graph-evidence').textContent);
+  assert.equal(detail.candidate_detail.resolution,'unresolved');assert.equal(detail.scope.parent_id,'file-scope');
+  h.el('symbol-profile').value='custom';h.el('symbol-profile').fire('change');assert.equal(h.mounts[0].destroyed,true);
+  await h.run();assert.deepEqual(h.requests[2].dialect.symbols,{scope_policy:'nearest_candidate'});
+});

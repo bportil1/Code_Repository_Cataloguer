@@ -81,9 +81,11 @@ class AnalysisResult:
     edges: tuple[GraphEdge, ...]
     config: AnalysisConfig = field(default_factory=AnalysisConfig)
 
+    syntax_hierarchy: SyntaxHierarchy | None = None
+
     @property
     def hierarchy(self) -> SyntaxHierarchy:
-        return build_hierarchy(self.parsed, self.config.block_rules)
+        return self.syntax_hierarchy if self.syntax_hierarchy is not None else build_hierarchy(self.parsed, self.config.block_rules)
 
     @property
     def parsed(self):
@@ -133,7 +135,7 @@ class AnalysisResult:
             "interpretation": {
                 "syntax": "structural_only",
                 "operation_classification": "heuristic_candidates",
-                "symbols": "lexical_candidates_no_scoping",
+                "symbols": "lexical_candidates_with_structural_scope_evidence",
                 "graph": "source_order_and_candidate_references_not_execution_or_causation",
                 "grammar_validated": False,
                 "hardware_semantics_verified": False,
@@ -144,7 +146,7 @@ class AnalysisResult:
                     {"head": head, "family": family}
                     for head, family in extraction.configured_heads
                 ],
-                "symbols": self.indexed.to_dict()["configuration"],
+                "symbols": self.config.symbols.to_dict(),
                 "block_rules": [asdict(rule) for rule in self.config.block_rules],
             },
             "coverage": structural_coverage(parsed, extraction.candidates),
@@ -157,6 +159,7 @@ class AnalysisResult:
             "structural_ast": hierarchy.to_dict(),
             "operations": [_json_safe(c.to_dict()) for c in extraction.candidates],
             "unclassified_statement_ids": list(extraction.unclassified_statement_ids),
+            "scopes": list(self.indexed.scopes),
             "symbols": [_json_safe(s.to_dict()) for s in self.indexed.symbols],
             "references": [_json_safe(r.to_dict()) for r in self.indexed.references],
             "graph": {
@@ -170,6 +173,7 @@ class AnalysisResult:
                 "unclassified_count": len(extraction.unclassified_statement_ids),
                 "operation_candidate_count": len(extraction.candidates),
                 "operation_candidates_by_family": dict(sorted(kinds.items())),
+                "candidate_scope_count": len(self.indexed.scopes),
                 "symbol_candidate_count": len(self.indexed.symbols),
                 "reference_candidate_count": len(self.indexed.references),
                 "unique_name_match_count": sum(r.resolution == "unique_candidate"
@@ -198,7 +202,7 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
-def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig) -> AnalysisResult:
+def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig, hierarchy: SyntaxHierarchy) -> AnalysisResult:
     parsed = indexed.extraction.parsed
     extraction = indexed.extraction
     nodes: list[GraphNode] = []
@@ -240,7 +244,7 @@ def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig) -> AnalysisRes
     if len(known) != len(nodes) or any(edge.source not in known or edge.target not in known
                                      for edge in edges):
         raise ValueError("analysis graph has duplicate IDs or dangling relationships")
-    return AnalysisResult(indexed, tuple(nodes), tuple(edges), config)
+    return AnalysisResult(indexed, tuple(nodes), tuple(edges), config, hierarchy)
 
 
 def analyze_source(source: str, *, source_name: str = "<memory>",
@@ -250,7 +254,8 @@ def analyze_source(source: str, *, source_name: str = "<memory>",
         source, source_name=source_name, lexer_config=options.lexer,
         parse_config=options.parser, extraction_config=options.extraction,
     )
-    return _assemble(index_symbols(extraction, config=options.symbols), options)
+    hierarchy = build_hierarchy(extraction.parsed, options.block_rules)
+    return _assemble(index_symbols(extraction, config=options.symbols, hierarchy=hierarchy), options, hierarchy)
 
 
 def analyze_file(path: Path, *, config: AnalysisConfig | None = None,
@@ -260,4 +265,5 @@ def analyze_file(path: Path, *, config: AnalysisConfig | None = None,
         path, lexer_config=options.lexer, parse_config=options.parser,
         extraction_config=options.extraction, max_bytes=max_bytes,
     )
-    return _assemble(index_symbols(extraction, config=options.symbols), options)
+    hierarchy = build_hierarchy(extraction.parsed, options.block_rules)
+    return _assemble(index_symbols(extraction, config=options.symbols, hierarchy=hierarchy), options, hierarchy)

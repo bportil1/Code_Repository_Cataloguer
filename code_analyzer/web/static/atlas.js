@@ -19,6 +19,7 @@
   const languageLabel = () => language() === "python" ? "Python" : "ATLAS";
   const dialectProfile = byId("atlas-dialect-profile");
   const dialectOptions = byId("atlas-dialect-options");
+  const symbolProfile = byId("atlas-symbol-profile");
   const coveragePanel = byId("atlas-coverage-panel");
   const coverageDetail = byId("atlas-coverage");
   const prev = byId("atlas-prev");
@@ -436,6 +437,9 @@
       nodes: new Map(activeNodes.map(n => [n.id, n])),
       edges: new Map(activeEdges.map(e => [e.id, e])),
       statements: new Map((artifact.statements || []).map(n => [n.id, n])),
+      candidates: new Map([...(artifact.symbols || []).map(n => [n.symbol_id, n]),
+        ...(artifact.references || []).map(n => [n.reference_id, n])]),
+      scopes: new Map((artifact.scopes || []).map(n => [n.id, n])),
       diagnostics: artifact.diagnostics || [],
     };
   }
@@ -497,7 +501,12 @@
     if (!selection || !records) return;
     const {kind, id, nodeId} = selection;
     const node = records.nodes.get(nodeId);
-    const nodeEvidence = record => ({record, statement_text: records.statements.get(record?.statement_id)?.text});
+    const nodeEvidence = record => {
+      const candidate = records.candidates.get(record?.id);
+      return {record, statement_text: records.statements.get(record?.statement_id)?.text,
+        ...(candidate ? {candidate_detail: candidate, scope: records.scopes.get(candidate.scope_id),
+          body_scope: records.scopes.get(candidate.body_scope_id)} : {})};
+    };
     let detail;
     edgeEndpoints.replaceChildren();
     if (kind === "edge") {
@@ -528,6 +537,13 @@
       addLine(summary, "Record", node.id);
       addLine(summary, "Interpretation", snapshot.language === "python" ? "Native syntax; no execution claims" : "unverified");
       if (node.span_quality) addLine(summary, "Source span quality", node.span_quality);
+      const candidate = records.candidates.get(node.id);
+      if (candidate) {
+        addLine(summary, "Candidate kind", candidate.kind || candidate.kind_hint || "untyped");
+        if (candidate.scope_id) addLine(summary, "Candidate scope", candidate.scope_id);
+        if (candidate.resolution) addLine(summary, "Candidate resolution", candidate.resolution);
+        if (candidate.resolution_basis) addLine(summary, "Resolution basis", candidate.resolution_basis);
+      }
       nodeDetail.appendChild(summary);
     }
     // Reveal selected row if the existing text filter hides it.
@@ -672,6 +688,16 @@
         throw new Error("Use the statement terminators selector to choose the profile");
       }
     }
+    if (symbolProfile?.value === "illustrative") {
+      const rules = settings.symbols;
+      if (rules !== undefined && (!rules || typeof rules !== "object" || Array.isArray(rules))) {
+        throw new Error("Symbol settings must be a JSON object");
+      }
+      if (rules?.profile && rules.profile !== "illustrative") {
+        throw new Error("Choose explicit rules only or remove the conflicting symbol profile in advanced settings");
+      }
+      settings.symbols = {...rules, profile: "illustrative"};
+    }
     return {...settings, profile: dialectProfile.value || "dollar"};
   }
 
@@ -712,6 +738,13 @@
       addLine(summary, "Terminators", coverage.configured_terminators.join(" "));
       addLine(summary, "Terminated statements", `${coverage.terminated_statement_count} / ${coverage.statement_count}`);
       addLine(summary, "Operation candidates", coverage.operation_candidate_count);
+      if (artifact.summary?.candidate_scope_count !== undefined) {
+        addLine(summary, "Candidate scopes", artifact.summary.candidate_scope_count);
+        addLine(summary, "Declaration candidates", artifact.summary.symbol_candidate_count);
+        addLine(summary, "Reference candidates", artifact.summary.reference_candidate_count);
+        addLine(summary, "Unresolved references", artifact.summary.unresolved_reference_count);
+        addLine(summary, "Ambiguous references", artifact.summary.ambiguous_reference_count);
+      }
       coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
       coveragePanel.hidden = false;
     }
@@ -807,6 +840,7 @@
   next.addEventListener("click", () => loadFiles(offset + pageSize));
   analyze.addEventListener("click", analyzeSelected);
   dialectProfile.addEventListener("change", dialectChanged);
+  symbolProfile?.addEventListener("change", dialectChanged);
   dialectOptions.addEventListener("input", dialectChanged);
   nodeFilter.addEventListener("input", showNodes);
   graphMode.addEventListener("change", () => {

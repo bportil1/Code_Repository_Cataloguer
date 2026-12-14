@@ -104,7 +104,7 @@ def validate_source(
     parsed = analysis.parsed
     extracted = analysis.indexed.extraction
     hierarchy = analysis.hierarchy
-    structural_diagnostics = (*parsed.diagnostics, *hierarchy.diagnostics)
+    structural_diagnostics = (*analysis.indexed.diagnostics, *hierarchy.diagnostics)
     operations = {op.statement_id: op.family for op in extracted.candidates}
     statements: list[dict[str, Any]] = []
     for i, stmt in enumerate(parsed.statements, 1):
@@ -188,7 +188,11 @@ def validate_source(
             "warning_count": warnings,
         },
         "configuration": {**analysis.config.lexical_configuration(),
-                          "block_rules": [asdict(rule) for rule in analysis.config.block_rules]},
+                          "block_rules": [asdict(rule) for rule in analysis.config.block_rules],
+                          "symbols": analysis.config.symbols.to_dict()},
+        "symbol_index_summary": {"candidate_scope_count": len(analysis.indexed.scopes),
+                                 "symbol_candidate_count": len(analysis.indexed.symbols),
+                                 "reference_candidate_count": len(analysis.indexed.references)},
         "structural_ast_summary": hierarchy.summary(),
         "coverage": structural_coverage(parsed, extracted.candidates),
         "grammar_register": grammar_register(),
