@@ -260,7 +260,7 @@ with tempfile.TemporaryDirectory() as folder:
   h.select(0);await h.run();assert.equal(h.requests[0].url,'/api/python-syntax/analyze');assert.equal(h.requests[0].dialect,undefined);
   await h.complete(0,'a.py',data);
   let real;h.loads[0].resolve({mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}});await flush();h.flushFrames();
-  assert.equal(h.el('graph-mode').value,'syntax');assert.equal(h.el('graph-mode').disabled,true);
+  assert.equal(h.el('graph-mode').value,'syntax');assert.equal(h.el('graph-mode').disabled,false);
   assert.equal(real.viewer.coverage.rendered_nodes,data.ast_graph_view.nodes.length);
   const nodes=data.snapshot.provider_artifact.structural_ast.nodes;
   const nameIndex=nodes.findIndex(n=>n.kind==='Name'&&n.name==='result');
@@ -282,3 +282,59 @@ test('switching provider rejects late analysis responses',async()=>{
   await h.complete(0,'a.as');assert.equal(h.loads.length,0);assert.equal(h.el('source-text').hidden,true);
   assert.equal(h.requests[1].url,'/api/python-syntax/analyze');
 });
+
+for (const language of ['atlas','python']) {
+  test(`${language} common source sequence uses original IDs, source evidence and real shared renderer`, {skip:!fs.existsSync(sharedPath)}, async()=>{
+    const shared=await import(pathToFileURL(sharedPath).href);
+    const {spawnSync}=require('node:child_process');
+    const python=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile,runpy,sys
+from pathlib import Path
+from code_analyzer.atlas_graph_presentation import atlas_graph_view
+from code_analyzer.syntax_tree_presentation import syntax_analysis_views
+from code_analyzer.language_providers.navigation import build_navigation_snapshot
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)
+    if sys.argv[1]=='python':
+        (root/'a.py').write_text('def f():\n    x=1\n    return x\ny=2\n')
+        response=runpy.run_path('code_analyzer/web/python_syntax_routes.py')['python_syntax_response']
+        print(json.dumps(response('a.py',root)))
+    else:
+        text='BEGIN A$\nMEASURE (X)$\nEND$'
+        (root/'a.as').write_text(text)
+        snapshot=build_navigation_snapshot('a.as',root,include_provider_artifact=True)
+        graph=atlas_graph_view(snapshot)
+        views=syntax_analysis_views(snapshot['provider_artifact']['structural_ast'],relative_path='a.as',source_revision=graph['source_revision'])
+        print(json.dumps(dict(snapshot=snapshot,graph_view=graph,**views,source_view=dict(relative_path='a.as',source_sha256=snapshot['source_sha256'],encoding='utf-8',text=text))))
+`,language],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+    assert.equal(python.status,0,python.stderr);const data=JSON.parse(python.stdout);
+    const h=await harness();
+    if(language==='python'){h.el('language').value='python';h.el('language').fire('change');await flush();}
+    h.select(0);await h.run();await h.complete(0,language==='python'?'a.py':'a.as',data);
+    let real;const loader={mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}};
+    h.loads[0].resolve(loader);await flush();h.flushFrames();
+    assert.equal(h.el('graph-mode').disabled,false);
+    assert.equal(h.el('mode-candidate').disabled,language==='python');
+    const previousRow=row(h,0).children[0].children[0];
+    rowClick(h,0); // verification from old lens must not overwrite new lens
+    h.el('graph-mode').value='sequence';h.el('graph-mode').fire('change');
+    h.loads[1].resolve(loader);await flush();h.flushFrames();
+    await h.verified(0);assert.equal(h.el('source-excerpt').hidden,true);
+    previousRow.fire('click');assert.equal(h.verifications.length,1);
+    const seq=data.source_sequence_view;
+    assert.equal(real.viewer.coverage.rendered_nodes,seq.nodes.length);
+    assert.equal(h.el('node-list').children[0].children[1].children.length,seq.nodes.length);
+    assert.match(h.el('graph-status').textContent,/Statement source order only.*not execution flow/);
+    assert.equal(row(h,1).children[1].textContent,'2');
+    rowClick(h,1);await h.verified(1);h.flushFrames();
+    assert.equal(real.viewer.selection.id,seq.nodes[1].id);
+    assert.match(h.el('source-excerpt').textContent,language==='python'?/x=1/:/MEASURE/);
+    real.viewer.select('edge',seq.edges[0].id);await h.verified(2);h.flushFrames();
+    assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.relationship,'adjacent_statement_in_source');
+    h.el('edge-endpoints').children[1].fire('click');await h.verified(3);
+    assert.match(h.el('source-excerpt').textContent,language==='python'?/x=1/:/MEASURE/);
+    h.el('graph-mode').value='syntax';h.el('graph-mode').fire('change');h.loads[2].resolve(loader);await flush();h.flushFrames();
+    assert.equal(real.viewer.coverage.rendered_nodes,data.ast_graph_view.nodes.length);
+    assert.equal(h.el('source-excerpt').hidden,true);
+  });
+}

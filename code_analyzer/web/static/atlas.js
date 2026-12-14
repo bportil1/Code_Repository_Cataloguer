@@ -51,6 +51,18 @@
   let graphView = null;
   let candidateView = null;
   let syntaxView = null;
+  let sequenceView = null;
+  const treeLens = () => graphMode.value !== "candidate";
+  const sequenceLens = () => graphMode.value === "sequence";
+  function updateLensOptions() {
+    const candidate = byId("atlas-mode-candidate");
+    const syntax = byId("atlas-mode-syntax");
+    const sequence = byId("atlas-mode-sequence");
+    if (candidate) candidate.disabled = !candidateView || language() === "python";
+    if (syntax) syntax.disabled = !syntaxView;
+    if (sequence) sequence.disabled = !sequenceView;
+    graphMode.disabled = [candidateView, syntaxView, sequenceView].filter(Boolean).length < 2;
+  }
   let tableItems = [];
   let graphWorkbench = null;
   let graphAttempt = 0;
@@ -93,10 +105,10 @@
     sourceMatches.replaceChildren();
     sourceStatus.textContent = "Analyze a file to inspect its source.";
     snapshot = null;
-    graphView = candidateView = syntaxView = null;
+    graphView = candidateView = syntaxView = sequenceView = null;
     tableItems = [];
     graphMode.value = language() === "python" ? "syntax" : "candidate";
-    graphMode.disabled = true;
+    updateLensOptions();
     clearGraph();
     nodeList.replaceChildren();
     nodeDetail.replaceChildren();
@@ -111,7 +123,7 @@
     const attempt = graphAttempt;
     const active = () => current === generation && attempt === graphAttempt &&
       snapshot === data && graphView === view && selectedPath === data.relative_path;
-    const owner = graphMode.value === "syntax" ? data.provider_artifact?.structural_ast : data.provider_artifact?.graph;
+    const owner = treeLens() ? data.provider_artifact?.structural_ast : data.provider_artifact?.graph;
     if (!view || !owner) {
       graphStatus.textContent = "Graph projection unavailable in this analysis response. The structural table remains available.";
       return;
@@ -145,7 +157,7 @@
         if (selection.kind !== "diagnostic") graphWorkbench.viewer.select(selection.kind, selection.id, {emitSelection:false});
         renderEvidence();
       }
-      graphStatus.textContent = `${view.nodes.length} nodes · ${view.edges.length} relationships · full supplied single-file graph. ${graphMode.value === "syntax" ? "Structural containment only" : "Candidate evidence only"}; not execution flow.`;
+      graphStatus.textContent = `${view.nodes.length} nodes · ${view.edges.length} relationships · complete selected single-file lens. ${sequenceLens() ? "Statement source order only (nonstatement syntax is in Detailed AST)" : treeLens() ? "Structural containment only" : "Candidate evidence only"}; not execution flow.`;
     } catch (error) {
       if (!active()) return;
       clearGraph();
@@ -234,11 +246,14 @@
 
   function prepareRecords() {
     const artifact = snapshot.provider_artifact;
-    const syntax = graphMode.value === "syntax" && syntaxView && artifact.structural_ast;
-    const activeNodes = syntax ? artifact.structural_ast.nodes : artifact.graph.nodes;
-    const activeEdges = syntax ? syntaxView.edges.map(e => ({...e, relationship: e.kind,
-      evidence: "parent-linked syntax hierarchy; not execution flow"})) : artifact.graph.edges;
-    tableItems = syntax ? activeNodes.map(n => ({id:n.id, name:n.name, kind:n.kind,
+    const syntax = treeLens() && syntaxView && artifact.structural_ast;
+    const original = syntax ? artifact.structural_ast.nodes : artifact.graph.nodes;
+    const byNode = new Map(original.map(n => [n.id, n]));
+    const activeNodes = sequenceLens() ? sequenceView.nodes.map(n => byNode.get(n.id)) : original;
+    if (activeNodes.some(n => !n)) throw new Error("Graph record missing from syntax artifact");
+    const activeEdges = syntax ? graphView.edges.map(e => ({...e, relationship: e.kind,
+      evidence: sequenceLens() ? "adjacent statement starts in textual source order; not execution flow" : "parent-linked syntax hierarchy; not execution flow"})) : artifact.graph.edges;
+    tableItems = syntax ? activeNodes.map((n, index) => ({id:n.id, name:n.name, kind:n.kind, order:index+1,
       start_line:recordSpan(n)?.start.line, end_line:recordSpan(n)?.end.line, parent_id:n.parent_id,
       confidence:n.status})) : snapshot.items;
     records = {
@@ -418,14 +433,14 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = `${node.kind}: ${node.name || node.id} (${node.id})`;
-      const owner = snapshot;
-      button.addEventListener("click", () => { if (snapshot === owner) void selectRecord("node", node.id); });
+      const owner = snapshot, ownerView = graphView;
+      button.addEventListener("click", () => { if (snapshot === owner && graphView === ownerView) void selectRecord("node", node.id); });
       sourceMatches.appendChild(button);
     }
   }
 
   function showNodes() {
-    const data = snapshot;
+    const data = snapshot, ownerView = graphView;
     nodeList.replaceChildren();
     rows.clear();
     if (!data) return;
@@ -436,7 +451,7 @@
     table.className = "atlas-node-table";
     const head = document.createElement("thead");
     const heading = document.createElement("tr");
-    for (const col of ["Line(s)", "Kind", "Name", graphMode.value === "syntax" ? "Status" : "Confidence", ...(graphMode.value === "syntax" ? ["ID", "Parent"] : [])]) {
+    for (const col of ["Line(s)", ...(sequenceLens() ? ["Order"] : []), "Kind", "Name", treeLens() ? "Status" : "Confidence", ...(treeLens() ? ["ID", "Parent"] : [])]) {
       const th = document.createElement("th");
       th.textContent = col;
       heading.appendChild(th);
@@ -452,13 +467,13 @@
       link.textContent = node.start_line == null ? "—" : node.start_line === node.end_line ? String(node.start_line) : `${node.start_line}–${node.end_line}`;
       link.title = "Inspect syntax or structural record";
       link.addEventListener("click", () => {
-        if (snapshot === data) void selectRecord("node", node.id);
+        if (snapshot === data && graphView === ownerView) void selectRecord("node", node.id);
       });
       row.setAttribute("aria-selected", String(node.id === rowId()));
       rows.set(node.id, row);
       linkCell.appendChild(link);
       row.appendChild(linkCell);
-      for (const value of [node.kind, node.name, node.confidence, ...(graphMode.value === "syntax" ? [node.id, node.parent_id || "—"] : [])]) {
+      for (const value of [...(sequenceLens() ? [node.order] : []), node.kind, node.name, node.confidence, ...(treeLens() ? [node.id, node.parent_id || "—"] : [])]) {
         const cell = document.createElement("td");
         cell.textContent = String(value ?? "");
         row.appendChild(cell);
@@ -516,14 +531,16 @@
       snapshot = data.snapshot;
       candidateView = data.graph_view;
       syntaxView = data.ast_graph_view;
+      sequenceView = data.source_sequence_view;
       graphView = requestedLanguage === "python" ? syntaxView : candidateView;
       graphMode.value = requestedLanguage === "python" ? "syntax" : "candidate";
-      graphMode.disabled = requestedLanguage === "python" || !syntaxView || !snapshot.provider_artifact?.structural_ast;
+      updateLensOptions();
       prepareSource(data);
       const summary = document.createElement("div");
       summary.className = "atlas-overview-list";
       addLine(summary, "Provider", snapshot.provider_id);
       addLine(summary, "Items", snapshot.items.length);
+      if (sequenceView) addLine(summary, "Statements in source sequence", sequenceView.nodes.length);
       addLine(summary, "Source SHA-256", snapshot.source_sha256.slice(0, 16) + "…");
       const artifact = snapshot.provider_artifact;
       const coverage = artifact?.coverage;
@@ -594,9 +611,14 @@
   dialectOptions.addEventListener("input", dialectChanged);
   nodeFilter.addEventListener("input", showNodes);
   graphMode.addEventListener("change", () => {
-    if (language() !== "atlas" || !snapshot || !syntaxView || !snapshot.provider_artifact?.structural_ast) return;
+    if (!snapshot) return;
+    const view = sequenceLens() ? sequenceView : treeLens() ? syntaxView : candidateView;
+    if (!view || (language() === "python" && !treeLens())) {
+      graphMode.value = graphView === sequenceView ? "sequence" : graphView === syntaxView ? "syntax" : "candidate";
+      return;
+    }
     clearSelection();
-    graphView = graphMode.value === "syntax" ? syntaxView : candidateView;
+    graphView = view;
     prepareRecords();
     showNodes();
     void showGraph(snapshot, graphView, generation);

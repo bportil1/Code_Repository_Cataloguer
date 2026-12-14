@@ -72,3 +72,49 @@ def syntax_tree_graph_view(tree: Mapping[str, Any], *, relative_path: str, sourc
             "nodes": nodes, "edges": edges,
             "display": {"layout": "recorded", "coverage": {"scope": "exhaustive",
                         "total_nodes": len(nodes), "total_edges": len(edges)}}}
+
+
+SOURCE_SEQUENCE_ROLE = "code_analyzer.source_sequence"
+
+
+def syntax_analysis_views(tree: Mapping[str, Any], *, relative_path: str, source_revision: str) -> dict:
+    """Build both language-neutral lenses from the same validated syntax tree.
+
+    The sequence contains every statement occurrence, including nested suites,
+    sorted by its own source start (not its enclosing/derived span). Ties retain
+    canonical tree order. Adjacency is textual, never a possible execution path.
+    Nonstatement nodes remain available in the complete hierarchy.
+    """
+    hierarchy = syntax_tree_graph_view(tree, relative_path=relative_path, source_revision=source_revision)
+    statements = []
+    for index, raw in enumerate(tree["nodes"]):
+        if raw.get("syntax_role") != "statement":
+            continue
+        span = raw.get("navigation_span", raw["span"])
+        # Do not invent source order for a statement with no independent span.
+        if span is None:
+            raise ValueError("Statement has no source position for source sequence")
+        start, end = span["start"]["offset"], span["end"]["offset"]
+        if (type(start) is not int or type(end) is not int or
+                not raw["span"]["start"]["offset"] <= start <= end <= raw["span"]["end"]["offset"]):
+            raise ValueError("Invalid statement source position")
+        statements.append((start, index, raw))
+    statements.sort(key=lambda entry: (entry[0], entry[1]))
+    nodes, edges = [], []
+    for order, (_, index, raw) in enumerate(statements, 1):
+        original = hierarchy["nodes"][index]
+        nodes.append({**original, "label": f"{order}. {original['label']}",
+                      "position": {"x": 180, "y": 70 + (order - 1) * 90}})
+        if order > 1:
+            edges.append({"id": f"source-next:{raw['id']}", "source": nodes[-2]["id"],
+                          "target": raw["id"], "kind": "adjacent_statement_in_source",
+                          "label": "next in source", "directed": True, "traceable": False,
+                          "presentation": {"stroke": "#748da8", "dashed": True}})
+    sequence = {"schema": "pah-shared.graph-view@1",
+                "view_id": f"code-analyzer:source-sequence:{source_revision}",
+                "source_revision": source_revision, "graph_role": SOURCE_SEQUENCE_ROLE,
+                "title": f"{relative_path} — statement source order (not execution flow)",
+                "nodes": nodes, "edges": edges,
+                "display": {"layout": "recorded", "coverage": {"scope": "exhaustive",
+                            "total_nodes": len(nodes), "total_edges": len(edges)}}}
+    return {"ast_graph_view": hierarchy, "source_sequence_view": sequence}

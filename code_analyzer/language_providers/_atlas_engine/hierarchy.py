@@ -93,7 +93,8 @@ def build_hierarchy(parsed: ParseResult, rules: tuple[BlockRule, ...] = DEFAULT_
 
     def add(node_id, kind, name, parent, span, sid, status, **extra):
         record = {"id": node_id, "kind": kind, "name": name, "parent_id": parent,
-                  "span": asdict(span), "statement_id": sid, "status": status, **extra}
+                  "span": asdict(span), "statement_id": sid, "status": status,
+                  "syntax_role": "statement" if kind == "statement" else "syntax", **extra}
         nodes.append(record)
         return record
 

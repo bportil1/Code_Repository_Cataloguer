@@ -121,6 +121,7 @@ def build_python_syntax(text: str, *, relative_path: str) -> dict:
                          if isinstance(v := getattr(native, key, None), str)), kind)
             record = {"id": node_id, "parent_id": nodes[parent]["id"] if parent is not None else None,
                       "kind": kind, "name": name, "status": "native_syntax",
+                      "syntax_role": "statement" if isinstance(native, ast.stmt) else "syntax",
                       "field": field, "field_index": field_index, "fields": {},
                       "native_span": positions.span(*native_range) if native_range is not None else None}
             nodes.append(record)

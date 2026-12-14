@@ -230,10 +230,11 @@
             <h3>Code graph</h3>
             <label for="atlas-graph-mode">Analysis view</label>
             <select id="atlas-graph-mode" disabled>
-              <option value="candidate">Candidate relationships</option>
-              <option value="syntax">Detailed AST hierarchy</option>
+              <option id="atlas-mode-candidate" value="candidate">Candidate relationships (ATLAS)</option>
+              <option id="atlas-mode-syntax" value="syntax">Detailed AST hierarchy</option>
+              <option id="atlas-mode-sequence" value="sequence">Statement source sequence</option>
             </select>
-            <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows native Python nodes or ATLAS block candidates, statements, groups and tokens. Python nodes without independent source positions are explicitly marked; derived spans are not exact token positions. Neither view is a control flow graph. The table follows the selected view.</p>
+            <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows native Python nodes or ATLAS block candidates, statements, groups and tokens. Python nodes without independent source positions are explicitly marked; derived spans are not exact token positions. Statement source sequence lists every recognized statement in textual order, including nested statements, but excludes expression and token records (available in Detailed AST). No view here is a control flow graph. The table follows the selected view.</p>
             <p id="atlas-graph-status" class="muted" role="status">Analyze a file to visualize its graph.</p>
             <button id="atlas-graph-retry" type="button" hidden>Retry graph viewer</button>
             <div id="atlas-graph-host" hidden></div>
