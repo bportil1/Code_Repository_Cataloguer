@@ -40,7 +40,7 @@
     <button class="tab" data-view="dependencies">Dependencies</button>
     <button class="tab" data-view="definitions">Definitions</button>
     <button class="tab" data-view="similarity">Similarity</button>
-    <button class="tab" data-view="atlas">ATLAS</button>
+    <button class="tab" data-view="atlas">Source AST · ATLAS / Python</button>
   </nav>
 
   <main>
@@ -175,38 +175,42 @@
       </aside>
     </section>
 
-    <section id="atlas-view" class="view" aria-label="ATLAS source analysis">
+    <section id="atlas-view" class="view" aria-label="Source syntax analysis">
       <section class="panel atlas-intro">
-        <h2>ATLAS source analysis</h2>
+        <h2>Source syntax analysis</h2>
         <p class="muted">Uses the integrated ATLAS parser for .as, .atl and .atlas sources in the currently opened repository. Parsing is read-only. Statements, operations, symbols and references are <strong>structural candidates</strong>; they do not establish verified IEEE 716 grammar, execution order or hardware connectivity.</p>
-        <p class="muted">Python catalog, similarity and refactoring views remain Python-only. Open a repository containing ATLAS files to inspect those files here.</p>
+        <p class="muted">Select Python to inspect the native AST, including statements, expressions and field relationships, independently of the existing Repository Map. Neither syntax view represents verified execution flow.</p>
       </section>
       <div class="atlas-layout">
         <section class="panel atlas-files-panel">
-          <h3>ATLAS files</h3>
+          <h3>Source files</h3>
+          <label for="atlas-language">Language</label>
+          <select id="atlas-language"><option value="atlas">ATLAS</option><option value="python">Python</option></select>
           <label for="atlas-filter">Filter paths</label>
-          <input id="atlas-filter" type="search" placeholder="e.g. program.as">
+          <input id="atlas-filter" type="search" placeholder="e.g. program.as or module.py">
           <div class="atlas-actions">
             <button id="atlas-refresh" type="button">Find files</button>
             <button id="atlas-analyze" type="button" disabled>Analyze selected</button>
           </div>
-          <label for="atlas-dialect-profile">Statement terminators</label>
-          <select id="atlas-dialect-profile">
-            <option value="dollar">Dollar ($) — default</option>
-            <option value="semicolon">Semicolon (;)</option>
-            <option value="mixed">Dollar and semicolon</option>
-            <option value="custom">Custom tokens</option>
-          </select>
-          <details>
-            <summary>Advanced parser settings</summary>
-            <p class="muted">These are explicit lexical conventions, not verified dialect profiles. Supply a JSON object only if needed. Custom mode requires a terminators array.</p>
-            <label for="atlas-dialect-options">Optional settings (JSON)</label>
-            <textarea id="atlas-dialect-options" rows="5" spellcheck="false" placeholder='{"terminators":["$"],"line_comments":["//"],"block_comments":[["/*","*/"]],"strict":true}'></textarea>
-            <p class="muted">Supported keys: terminators (custom mode only), line_comments, block_comments, doubled_quote_escape, backslash_quote_escape, strict, block_rules. Comment markers are off unless explicitly selected.</p>
-            <p class="muted">Block pairing defaults to BEGIN / END candidates. Override with block_rules, e.g. [{"opener":"BEGIN","closer":"END"},{"opener":"IF","closer":"END IF"}], or [] to disable pairing. Rules are lexical, not grammar validation.</p>
-          </details>
+          <div id="atlas-dialect-controls">
+            <label for="atlas-dialect-profile">Statement terminators</label>
+            <select id="atlas-dialect-profile">
+              <option value="dollar">Dollar ($) — default</option>
+              <option value="semicolon">Semicolon (;)</option>
+              <option value="mixed">Dollar and semicolon</option>
+              <option value="custom">Custom tokens</option>
+            </select>
+            <details>
+              <summary>Advanced parser settings</summary>
+              <p class="muted">These are explicit lexical conventions, not verified dialect profiles. Supply a JSON object only if needed. Custom mode requires a terminators array.</p>
+              <label for="atlas-dialect-options">Optional settings (JSON)</label>
+              <textarea id="atlas-dialect-options" rows="5" spellcheck="false" placeholder='{"terminators":["$"],"line_comments":["//"],"block_comments":[["/*","*/"]],"strict":true}'></textarea>
+              <p class="muted">Supported keys: terminators (custom mode only), line_comments, block_comments, doubled_quote_escape, backslash_quote_escape, strict, block_rules. Comment markers are off unless explicitly selected.</p>
+              <p class="muted">Block pairing defaults to BEGIN / END candidates. Override with block_rules, e.g. [{"opener":"BEGIN","closer":"END"},{"opener":"IF","closer":"END IF"}], or [] to disable pairing. Rules are lexical, not grammar validation.</p>
+            </details>
+          </div>
           <p id="atlas-files-status" class="muted" role="status">Choose Find files to scan the current repository.</p>
-          <div id="atlas-file-list" class="atlas-file-list" role="listbox" aria-label="ATLAS source files"></div>
+          <div id="atlas-file-list" class="atlas-file-list" role="listbox" aria-label="Source files"></div>
           <div class="atlas-actions">
             <button id="atlas-prev" type="button" disabled>Previous</button>
             <span id="atlas-page-label" class="muted"></span>
@@ -215,21 +219,21 @@
         </section>
         <section class="panel atlas-results-panel">
           <h3>Structural analysis</h3>
-          <p id="atlas-analysis-status" class="muted" role="status">Select an ATLAS source file to run the ATLAS parser.</p>
+          <p id="atlas-analysis-status" class="muted" role="status">Select a source file to run its parser.</p>
           <div id="atlas-overview"></div>
           <details id="atlas-coverage-panel" hidden>
             <summary>Structural coverage and effective parser settings</summary>
             <p class="muted">Observed token and statement coverage is not a grammar-conformance measurement.</p>
             <pre id="atlas-coverage"></pre>
           </details>
-          <section class="atlas-graph-panel" aria-label="ATLAS candidate graph">
+          <section class="atlas-graph-panel" aria-label="Source analysis graph">
             <h3>Code graph</h3>
             <label for="atlas-graph-mode">Analysis view</label>
             <select id="atlas-graph-mode" disabled>
               <option value="candidate">Candidate relationships</option>
               <option value="syntax">Detailed AST hierarchy</option>
             </select>
-            <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows configured block candidates, statements, punctuation groups and significant tokens. Neither view is a control flow graph. The table follows the selected view.</p>
+            <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows native Python nodes or ATLAS block candidates, statements, groups and tokens. Python nodes without independent source positions are explicitly marked; derived spans are not exact token positions. Neither view is a control flow graph. The table follows the selected view.</p>
             <p id="atlas-graph-status" class="muted" role="status">Analyze a file to visualize its graph.</p>
             <button id="atlas-graph-retry" type="button" hidden>Retry graph viewer</button>
             <div id="atlas-graph-host" hidden></div>

@@ -50,9 +50,14 @@ def syntax_tree_graph_view(tree: Mapping[str, Any], *, relative_path: str, sourc
             if not a <= start <= end <= b:
                 raise ValueError("Syntax child lies outside parent source span")
             depth = parent_depth + 1
+            field = raw.get("field")
+            field_index = raw.get("field_index")
+            edge_label = field if isinstance(field, str) and field else "contains"
+            if edge_label != "contains" and type(field_index) is int:
+                edge_label = f"{edge_label}[{field_index}]"
             edges.append({"id": f"contains:{node_id}", "source": parent, "target": node_id,
                           "directed": True, "traceable": False, "kind": "structural_contains",
-                          "label": "contains", "presentation": {"stroke": "#748da8"}})
+                          "label": edge_label, "presentation": {"stroke": "#748da8"}})
         seen[node_id] = depth, start, end
         fill, stroke = palette.get(kind, ("#f0f2f4", "#64748b"))
         nodes.append({"id": node_id, "label": label or kind, "kind": kind, "group": kind,

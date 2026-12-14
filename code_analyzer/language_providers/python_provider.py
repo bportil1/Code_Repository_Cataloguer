@@ -52,3 +52,19 @@ class PythonLanguageProvider:
             diagnostics=diagnostics,
             provider_artifact=asdict(module),
         )
+
+    def analyze_syntax(self, text: str, relative_path: str) -> LanguageAnalysis:
+        """Explicit detailed AST pathway, independent of the legacy catalog."""
+        from .python_syntax import build_python_syntax
+        tree = build_python_syntax(text, relative_path=relative_path)
+        items = tuple(StructuralItem(
+            n["id"], n["kind"], n["name"], relative_path,
+            n["span"]["start"]["line"], n["span"]["end"]["line"],
+            n["parent_id"], n["status"],
+        ) for n in tree["nodes"])
+        return LanguageAnalysis(
+            contract_version=CONTRACT_VERSION, provider_id=self.descriptor.provider_id,
+            language=self.descriptor.language, relative_path=relative_path, items=items,
+            diagnostics=tuple(d["message"] for d in tree["diagnostics"]),
+            provider_artifact={"structural_ast": tree, "diagnostics": tree["diagnostics"]},
+        )

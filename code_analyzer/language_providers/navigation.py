@@ -117,6 +117,31 @@ def build_navigation_snapshot(source: str | Path, repository_root: str | Path,
     second = _verified_source_digest(target, root)
     if first != second:
         raise SourceChangedError("Source revision changed during analysis")
+    return _navigation_projection(result, provider, second, include_provider_artifact)
+
+
+def build_python_syntax_snapshot(source: str | Path, repository_root: str | Path) -> tuple[dict, dict]:
+    """Analyze exactly the descriptor-verified bytes, not a second source read."""
+    from .python_provider import PythonLanguageProvider
+    from .python_syntax import decode_python_source
+    root = Path(repository_root).resolve(strict=True)
+    relative = Path(source)
+    if relative.is_absolute() or not relative.parts or '..' in relative.parts or relative.suffix.lower() != '.py':
+        raise ValueError("Expected repository-relative Python source path")
+    digest, raw = _verified_source_read(root / relative, root, capture=True)
+    try:
+        text, encoding = decode_python_source(raw)
+    except (SyntaxError, UnicodeError, LookupError) as exc:
+        raise ValueError(f"Python source decoding failed: {exc}") from exc
+    provider = PythonLanguageProvider()
+    result = provider.analyze_syntax(text, relative.as_posix())
+    verify_source_revision(relative, root, digest)
+    snapshot = _navigation_projection(result, provider, digest, True)
+    return snapshot, {"relative_path": relative.as_posix(), "source_sha256": digest,
+                      "encoding": encoding, "text": text}
+
+
+def _navigation_projection(result, provider, second: str, include_provider_artifact: bool) -> dict:
     if result.contract_version != CONTRACT_VERSION:
         raise ValueError("Incompatible provider result")
     nodes = []

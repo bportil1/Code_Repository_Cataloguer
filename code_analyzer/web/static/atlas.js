@@ -12,6 +12,11 @@
   const filter = byId("atlas-filter");
   const nodeFilter = byId("atlas-node-search");
   const analyze = byId("atlas-analyze");
+  const languageSelect = byId("atlas-language");
+  const dialectControls = byId("atlas-dialect-controls");
+  const language = () => languageSelect?.value === "python" ? "python" : "atlas";
+  const apiPrefix = () => language() === "python" ? "/api/python-syntax" : "/api/atlas";
+  const languageLabel = () => language() === "python" ? "Python" : "ATLAS";
   const dialectProfile = byId("atlas-dialect-profile");
   const dialectOptions = byId("atlas-dialect-options");
   const coveragePanel = byId("atlas-coverage-panel");
@@ -90,7 +95,7 @@
     snapshot = null;
     graphView = candidateView = syntaxView = null;
     tableItems = [];
-    graphMode.value = "candidate";
+    graphMode.value = language() === "python" ? "syntax" : "candidate";
     graphMode.disabled = true;
     clearGraph();
     nodeList.replaceChildren();
@@ -171,7 +176,7 @@
       });
       fileList.appendChild(button);
     }
-    fileStatus.textContent = `${data.total} ATLAS files in ${data.repository}; showing ${entries.length}.`;
+    fileStatus.textContent = `${data.total} ${languageLabel()} files in ${data.repository}; showing ${entries.length}.`;
     pageLabel.textContent = data.total ? `${data.offset + 1}–${data.offset + entries.length} / ${data.total}` : "0 files";
     prev.disabled = data.offset <= 0;
     next.disabled = !data.has_more;
@@ -186,11 +191,11 @@
     next.disabled = true;
     fileList.replaceChildren();
     clearAnalysis();
-    runStatus.textContent = "Select an ATLAS source file to run the ATLAS parser.";
-    fileStatus.textContent = "Finding ATLAS sources…";
+    runStatus.textContent = `Select a ${languageLabel()} source file to run its parser.`;
+    fileStatus.textContent = `Finding ${languageLabel()} sources…`;
     try {
       const params = new URLSearchParams({offset: String(offset), limit: String(pageSize), q: filter.value.trim()});
-      const data = await jsonRequest(`/api/atlas/files?${params}`);
+      const data = await jsonRequest(`${apiPrefix()}/files?${params}`);
       if (current !== generation) return;
       showFiles(data);
     } catch (error) {
@@ -234,14 +239,18 @@
     const activeEdges = syntax ? syntaxView.edges.map(e => ({...e, relationship: e.kind,
       evidence: "parent-linked syntax hierarchy; not execution flow"})) : artifact.graph.edges;
     tableItems = syntax ? activeNodes.map(n => ({id:n.id, name:n.name, kind:n.kind,
-      start_line:n.span.start.line, end_line:n.span.end.line, parent_id:n.parent_id,
+      start_line:recordSpan(n)?.start.line, end_line:recordSpan(n)?.end.line, parent_id:n.parent_id,
       confidence:n.status})) : snapshot.items;
     records = {
       nodes: new Map(activeNodes.map(n => [n.id, n])),
       edges: new Map(activeEdges.map(e => [e.id, e])),
-      statements: new Map(artifact.statements.map(n => [n.id, n])),
+      statements: new Map((artifact.statements || []).map(n => [n.id, n])),
       diagnostics: artifact.diagnostics || [],
     };
+  }
+
+  function recordSpan(record) {
+    return record && Object.prototype.hasOwnProperty.call(record, "navigation_span") ? record.navigation_span : record?.span;
   }
 
   function bounds(span) {
@@ -325,8 +334,9 @@
       addLine(summary, "File", snapshot.relative_path);
       addLine(summary, "Kind", node.kind);
       addLine(summary, "Name", node.name || node.id);
-      addLine(summary, "Candidate", node.id);
-      addLine(summary, "Interpretation", "unverified");
+      addLine(summary, "Record", node.id);
+      addLine(summary, "Interpretation", snapshot.language === "python" ? "Native syntax; no execution claims" : "unverified");
+      if (node.span_quality) addLine(summary, "Source span quality", node.span_quality);
       nodeDetail.appendChild(summary);
     }
     // Reveal selected row if the existing text filter hides it.
@@ -352,14 +362,14 @@
     clearExcerpt();
     sourceText.setSelectionRange(0, 0);
     try {
-      const data = await jsonRequest("/api/atlas/verify-source", {
+      const data = await jsonRequest(`${apiPrefix()}/verify-source`, {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({path:view.relative_path, source_sha256:view.source_sha256}),
       });
       if (!active()) return;
       if (data.relative_path !== view.relative_path || data.source_sha256 !== view.source_sha256) throw new Error("Mismatched source revision response");
       if (span) highlight(span);
-      else sourceStatus.textContent = "Source revision verified. Select a record to locate its source.";
+      else sourceStatus.textContent = selection ? "Source revision verified; selected record has no independent source span." : "Source revision verified. Select a record to locate its source.";
     } catch (error) {
       if (!active()) return;
       // Fail closed even for transport failures: old evidence remains a labeled
@@ -378,7 +388,7 @@
     const record = kind === "node" ? records.nodes.get(id) : kind === "edge" ? records.edges.get(id) : records.diagnostics[id];
     if (!record) return;
     const nodeId = kind === "node" ? id : kind === "edge" ? (endpoint || record.source) : null;
-    const span = nodeId ? records.nodes.get(nodeId)?.span : record.span;
+    const span = nodeId ? recordSpan(records.nodes.get(nodeId)) : record.span;
     selection = {kind, id, nodeId, span};
     const serial = ++selectionSerial;
     if (syncGraph && kind !== "diagnostic") graphWorkbench?.viewer.select(kind, id, {emitSelection:false});
@@ -396,7 +406,7 @@
     sourceStatus.textContent = "Choose a matching record to verify its source revision.";
     sourceMatches.replaceChildren();
     const matches = [...records.nodes.values()].filter(node => {
-      const range = bounds(node.span);
+      const range = bounds(recordSpan(node));
       if (!range) return false;
       return start === end ? (range[0] <= start && start < range[1]) || (range[0] === range[1] && start === range[0]) : range[0] < end && range[1] > start;
     });
@@ -439,8 +449,8 @@
       const linkCell = document.createElement("td");
       const link = document.createElement("button");
       link.type = "button";
-      link.textContent = node.start_line === node.end_line ? String(node.start_line) : `${node.start_line}–${node.end_line}`;
-      link.title = "Inspect structural candidate";
+      link.textContent = node.start_line == null ? "—" : node.start_line === node.end_line ? String(node.start_line) : `${node.start_line}–${node.end_line}`;
+      link.title = "Inspect syntax or structural record";
       link.addEventListener("click", () => {
         if (snapshot === data) void selectRecord("node", node.id);
       });
@@ -477,7 +487,7 @@
   function dialectChanged() {
     // Invalidate pending analysis, graph loading and source verification even
     // if the file remains the same. Results belong to the previous settings.
-    if (!selectedPath) return;
+    if (!selectedPath || language() !== "atlas") return;
     ++generation;
     clearAnalysis();
     analyze.disabled = false;
@@ -487,25 +497,28 @@
   async function analyzeSelected() {
     if (!selectedPath) return;
     const requestedPath = selectedPath;
+    const requestedLanguage = language();
     const current = ++generation;
     clearAnalysis();
     analyze.disabled = true;
-    runStatus.textContent = `Running ATLAS parser on ${requestedPath}…`;
+    runStatus.textContent = `Running ${languageLabel()} parser on ${requestedPath}…`;
     try {
-      const dialect = requestedDialect();
-      const data = await jsonRequest("/api/atlas/analyze", {
+      const payload = {path: requestedPath};
+      if (requestedLanguage === "atlas") payload.dialect = requestedDialect();
+      const data = await jsonRequest(`${apiPrefix()}/analyze`, {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({path: requestedPath, dialect}),
+        body: JSON.stringify(payload),
       });
       if (current !== generation) return;
-      if (data.snapshot?.language !== "atlas" || data.snapshot.relative_path !== requestedPath) {
+      if (data.snapshot?.language !== requestedLanguage || data.snapshot.relative_path !== requestedPath) {
         throw new Error("Provider returned a mismatched source");
       }
       snapshot = data.snapshot;
       candidateView = data.graph_view;
       syntaxView = data.ast_graph_view;
-      graphView = candidateView;
-      graphMode.disabled = !syntaxView || !snapshot.provider_artifact?.structural_ast;
+      graphView = requestedLanguage === "python" ? syntaxView : candidateView;
+      graphMode.value = requestedLanguage === "python" ? "syntax" : "candidate";
+      graphMode.disabled = requestedLanguage === "python" || !syntaxView || !snapshot.provider_artifact?.structural_ast;
       prepareSource(data);
       const summary = document.createElement("div");
       summary.className = "atlas-overview-list";
@@ -522,17 +535,28 @@
         coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
         coveragePanel.hidden = false;
       }
-      if (artifact?.structural_ast) {
+      if (artifact?.structural_ast && requestedLanguage === "atlas") {
         const stats = artifact.structural_ast.summary;
         addLine(summary, "Detailed AST nodes", stats.node_count);
         addLine(summary, "Paired block candidates", stats.complete_block_candidates);
         addLine(summary, "Unclosed block candidates", stats.incomplete_block_candidates);
         addLine(summary, "Unpaired closing statements", stats.unpaired_closing_statements);
       }
-      addLine(summary, "Grammar verified", "No");
-      addLine(summary, "Hardware semantics verified", "No");
+      if (requestedLanguage === "python") {
+        const tree = artifact.structural_ast;
+        addLine(summary, "Native AST nodes", tree.summary.node_count);
+        addLine(summary, "Native syntax parsed", tree.summary.syntax_parsed ? "Yes" : "No");
+        addLine(summary, "Nodes without independent location", tree.summary.context_only_count);
+        addLine(summary, "Python runtime", tree.configuration.python_version);
+        addLine(summary, "Execution verified", "No");
+      } else {
+        addLine(summary, "Grammar verified", "No");
+        addLine(summary, "Hardware semantics verified", "No");
+      }
       overview.replaceChildren(summary);
-      runStatus.textContent = `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
+      runStatus.textContent = requestedLanguage === "python"
+        ? `Analyzed ${requestedPath}; ${snapshot.items.length} native AST records, ${snapshot.diagnostics.length} diagnostics. No execution or control flow claims.`
+        : `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
       diagnostics.replaceChildren();
       if (!snapshot.diagnostics.length) diagnostics.textContent = "No parser diagnostics for this file.";
       for (const [index, message] of snapshot.diagnostics.entries()) {
@@ -557,6 +581,10 @@
     }
   }
 
+  languageSelect?.addEventListener("change", () => {
+    if (dialectControls) dialectControls.hidden = language() === "python";
+    void loadFiles(0);
+  });
   byId("atlas-refresh").addEventListener("click", () => loadFiles(0));
   filter.addEventListener("keydown", event => {if (event.key === "Enter") loadFiles(0);});
   prev.addEventListener("click", () => loadFiles(Math.max(0, offset - pageSize)));
@@ -566,7 +594,7 @@
   dialectOptions.addEventListener("input", dialectChanged);
   nodeFilter.addEventListener("input", showNodes);
   graphMode.addEventListener("change", () => {
-    if (!snapshot || !syntaxView || !snapshot.provider_artifact?.structural_ast) return;
+    if (language() !== "atlas" || !snapshot || !syntaxView || !snapshot.provider_artifact?.structural_ast) return;
     clearSelection();
     graphView = graphMode.value === "syntax" ? syntaxView : candidateView;
     prepareRecords();

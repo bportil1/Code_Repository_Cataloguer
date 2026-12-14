@@ -31,6 +31,8 @@ def create_app(
     # UCA: expose the existing ATLAS provider in standalone Code Analyzer.
     from .atlas_routes import register_atlas_routes
     register_atlas_routes(app, analyzer)
+    from .python_syntax_routes import register_python_syntax_routes
+    register_python_syntax_routes(app, analyzer, extra_excludes=extra_excludes, use_gitignore=use_gitignore)
 
     def notify_analysis(event: str) -> None:
         """Notify an optional host that this analyzer instance changed state.

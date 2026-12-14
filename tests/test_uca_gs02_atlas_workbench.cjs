@@ -42,7 +42,7 @@ async function harness(){
   const frames=new Map();let frameId=0;
   const window={listeners:{},location:{origin:'http://127.0.0.1'},addEventListener(k,f){this.listeners[k]=f;},removeEventListener(k,f){if(this.listeners[k]===f)delete this.listeners[k];},requestAnimationFrame(f){frames.set(++frameId,f);return frameId;},cancelAnimationFrame(id){frames.delete(id);},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
   const api={mountInteractiveGraphWorkbench(host,view,options){const m={host,view,options,selections:[],viewer:{select(kind,id,opts){m.selections.push({kind,id,opts});},overview(){m.selections.push({kind:"overview"});}},destroyed:false,destroy(){this.destroyed=true;}};mounts.push(m);host.appendChild(new Element());return m;}};
-  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url==='/api/atlas/verify-source'){verifications.push({...body,...d});return d.promise;}requests.push({...body,...d});return d.promise;};
+  const fetch=async(url,opts)=>{if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});if(url.startsWith('/api/python-syntax/files?'))return response({paths:['a.py','b.py'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url.endsWith('/verify-source')){verifications.push({url,...body,...d});return d.promise;}requests.push({url,...body,...d});return d.promise;};
   const doc={defaultView:window,fullscreenEnabled:false,getElementById:element,createElement(n){return new Element(n,this);},createElementNS(_ns,n){return new Element(n,this);},addEventListener(){},removeEventListener(){}};
   vm.runInNewContext(source,{document:doc,window,fetch,URLSearchParams});
   await flush();
@@ -236,4 +236,49 @@ with tempfile.TemporaryDirectory() as folder:
   assert.equal(JSON.parse(h.el('graph-evidence').textContent).record.relationship,'structural_contains');
   h.el('graph-mode').value='candidate';h.el('graph-mode').fire('change');h.loads[2].resolve(loader);await flush();h.flushFrames();
   assert.equal(real.viewer.coverage.rendered_nodes,4);assert.equal(h.el('source-excerpt').hidden,true);
+});
+
+
+test('Python AST mode uses actual shared renderer, exact source positions and no invented spans', {skip:!fs.existsSync(sharedPath)}, async()=>{
+  const shared=await import(pathToFileURL(sharedPath).href);
+  const {spawnSync}=require('node:child_process');
+  const python=spawnSync(process.env.PYTHON||'python',['-c',String.raw`
+import json,tempfile,runpy
+from pathlib import Path
+response=runpy.run_path('code_analyzer/web/python_syntax_routes.py')['python_syntax_response']
+with tempfile.TemporaryDirectory() as folder:
+    root=Path(folder)
+    (root/'a.py').write_bytes('é = "😀"; result = é\r\n'.encode('utf-8'))
+    print(json.dumps(response('a.py',root)))
+`],{cwd:path.resolve(__dirname,'..'),encoding:'utf8'});
+  assert.equal(python.status,0,python.stderr);
+  const data=JSON.parse(python.stdout);
+  const h=await harness();
+  h.el('language').value='python';h.el('language').fire('change');await flush();
+  assert.equal(h.el('dialect-controls').hidden,true);
+  assert.equal(h.el('file-list').children[0].textContent,'a.py');
+  h.select(0);await h.run();assert.equal(h.requests[0].url,'/api/python-syntax/analyze');assert.equal(h.requests[0].dialect,undefined);
+  await h.complete(0,'a.py',data);
+  let real;h.loads[0].resolve({mountInteractiveGraphWorkbench(...args){real=shared.mountInteractiveGraphWorkbench(...args);return real;}});await flush();h.flushFrames();
+  assert.equal(h.el('graph-mode').value,'syntax');assert.equal(h.el('graph-mode').disabled,true);
+  assert.equal(real.viewer.coverage.rendered_nodes,data.ast_graph_view.nodes.length);
+  const nodes=data.snapshot.provider_artifact.structural_ast.nodes;
+  const nameIndex=nodes.findIndex(n=>n.kind==='Name'&&n.name==='result');
+  rowClick(h,nameIndex);await h.verified(0);h.flushFrames();
+  assert.equal(h.verifications[0].url,'/api/python-syntax/verify-source');assert.equal(h.el('source-excerpt').textContent,'result');
+  assert.equal(real.viewer.selection.id,nodes[nameIndex].id);
+  const operatorIndex=nodes.findIndex(n=>n.span_quality==='context_only');
+  rowClick(h,operatorIndex);await h.verified(1);h.flushFrames();
+  assert.equal(h.el('source-excerpt').hidden,true);assert.match(h.el('source-status').textContent,/no independent source span/);
+  assert.equal(row(h,operatorIndex).children[0].children[0].textContent,'—');
+  h.el('language').value='atlas';h.el('language').fire('change');await flush();
+  assert.equal(h.el('dialect-controls').hidden,false);assert.equal(h.el('file-list').children[0].textContent,'a.as');
+  assert.equal(h.el('graph-host').hidden,true);assert.equal(h.el('source-text').hidden,true);
+});
+
+test('switching provider rejects late analysis responses',async()=>{
+  const h=await harness();h.select(0);await h.run();
+  h.el('language').value='python';h.el('language').fire('change');await flush();h.select(0);await h.run();
+  await h.complete(0,'a.as');assert.equal(h.loads.length,0);assert.equal(h.el('source-text').hidden,true);
+  assert.equal(h.requests[1].url,'/api/python-syntax/analyze');
 });
