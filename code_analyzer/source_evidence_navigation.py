@@ -1,7 +1,7 @@
 """P5-18 read-only Code Analyzer inspection of verified pyPIQUE source evidence.
 
 The PAH host authorizes the repository and the project identity. This module
-independently enforces confinement, source fingerprint and preview bounds and
+independently enforces confinement, source fingerprint and requested line range and
 cannot write source files or initiate a refactor.
 """
 from __future__ import annotations
@@ -13,9 +13,6 @@ from collections.abc import Mapping
 
 _SCHEMA = "pah.source-evidence@1"
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
-_MAX_FILE_BYTES = 8 * 1024 * 1024
-_MAX_EXCERPT_BYTES = 24 * 1024
-_MAX_LINES = 80
 
 
 class EvidenceNavigationError(ValueError):
@@ -35,7 +32,7 @@ def inspect_verified_finding(
         raise EvidenceNavigationError("Expected source-evidence locator mapping")
     for key in ("producer_module", "finding_id", "project_id", "relative_path", "source_sha256"):
         value = locator.get(key)
-        if not isinstance(value, str) or not value.strip() or len(value) > 1024:
+        if not isinstance(value, str) or not value.strip():
             raise EvidenceNavigationError(f"Invalid locator {key}")
     if locator.get("producer_module") != "pypique":
         raise EvidenceNavigationError("Only pyPIQUE source evidence is supported")
@@ -50,8 +47,8 @@ def inspect_verified_finding(
         raise EvidenceNavigationError("Source path must be canonical and project-relative")
     start, end = locator.get("start_line"), locator.get("end_line")
     if (type(start) is not int or type(end) is not int or start < 1 or
-        end < start or end - start + 1 > _MAX_LINES):
-        raise EvidenceNavigationError("Invalid or excessive source line range")
+        end < start):
+        raise EvidenceNavigationError("Invalid source line range")
     expected = locator["source_sha256"]
     if not _SHA256.fullmatch(expected):
         raise EvidenceNavigationError("Source fingerprint must be SHA-256 lowercase hex")
@@ -62,14 +59,12 @@ def inspect_verified_finding(
         target = (root / relative).resolve(strict=True)
         if not target.is_relative_to(root) or not target.is_file():
             raise EvidenceNavigationError("Source file escapes authorized repository")
-        # Open only after checking the size; refuse unexpected changes during read.
+        # Refuse unexpected changes during read.
         before = target.stat()
-        if before.st_size > _MAX_FILE_BYTES:
-            raise EvidenceNavigationError("Source file exceeds size limit")
         with target.open("rb") as handle:
-            raw = handle.read(_MAX_FILE_BYTES + 1)
+            raw = handle.read()
             after = handle.stat() if hasattr(handle, "stat") else target.stat()
-        if len(raw) > _MAX_FILE_BYTES or before.st_size != len(raw) or after.st_size != len(raw):
+        if before.st_size != len(raw) or after.st_size != len(raw):
             raise EvidenceNavigationError("Source changed during inspection")
     except (OSError, RuntimeError) as exc:
         raise EvidenceNavigationError("Cannot safely access source file") from exc
@@ -85,8 +80,6 @@ def inspect_verified_finding(
     if end > len(lines):
         raise EvidenceNavigationError("Source line range no longer exists")
     excerpt = "\n".join(lines[start - 1:end])
-    if len(excerpt.encode("utf-8")) > _MAX_EXCERPT_BYTES:
-        raise EvidenceNavigationError("Source excerpt exceeds byte limit")
     return {
         "schema": _SCHEMA, "mode": "read_only",
         "producer_module": "pypique", "finding_id": locator["finding_id"],

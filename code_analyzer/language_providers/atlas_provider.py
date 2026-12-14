@@ -1,4 +1,4 @@
-"""UCA-08: opt-in ATLAS structural analysis; CPS artifact remains authoritative."""
+"""UCA-08: opt-in ATLAS structural analysis; ATLAS artifact remains authoritative."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,7 +12,7 @@ class AtlasLanguageProvider:
     @property
     def descriptor(self) -> ProviderDescriptor:
         return ProviderDescriptor(
-            provider_id="cps.atlas.structural", language="atlas",
+            provider_id="code-analyzer.atlas.structural", language="atlas",
             suffixes=(".as", ".atl", ".atlas"),
             capabilities=ProviderCapabilities(
                 lexical=True, structural=True, symbols=True, references=True,
@@ -33,7 +33,7 @@ class AtlasLanguageProvider:
             end = span["end"]["line"]
             if end < start:
                 raise ValueError("ATLAS parser emitted reversed source span")
-            # CPS offsets are decoded code-point positions, not byte offsets.
+            # ATLAS offsets are decoded code-point positions, not byte offsets.
             items.append(StructuralItem(
                 item_id=node.id, kind=node.kind, name=node.name or node.id,
                 relative_path=relative, line_start=start, line_end=end,

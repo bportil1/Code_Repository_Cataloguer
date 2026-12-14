@@ -18,7 +18,7 @@ from .parser import ParseConfig, parse_file, parse_source
 from .reconnaissance import DEFAULT_MAX_BYTES
 from .tokens import SourceSpan, Token, TokenKind
 
-OPERATIONS_SCHEMA = "cps.atlas.operation-candidates@1"
+OPERATIONS_SCHEMA = "code-analyzer.atlas.operation-candidates@1"
 
 # An opt-in heuristic vocabulary, NOT a validated ATLAS keyword grammar.
 _DEFAULT_HEADS = (
@@ -323,7 +323,7 @@ def extract_source(
 def extract_file(
     path: Path, *, extraction_config: ExtractionConfig | None = None,
     parse_config: ParseConfig | None = None, lexer_config: LexerConfig | None = None,
-    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> OperationExtractionResult:
     return extract_operations(
         parse_file(path, config=parse_config, lexer_config=lexer_config, max_bytes=max_bytes),

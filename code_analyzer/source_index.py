@@ -58,8 +58,8 @@ def _source_files(root: Path, excludes: set[str], gitignore: bool) -> dict[str, 
 def _page(limit: int, offset: int) -> tuple[int, int]:
     if isinstance(limit, bool) or isinstance(offset, bool) or not isinstance(limit, int) or not isinstance(offset, int):
         raise ValueError('limit and offset must be integers')
-    if limit < 1 or limit > 500 or offset < 0:
-        raise ValueError('limit must be 1..500 and offset must be nonnegative')
+    if limit < 1 or offset < 0:
+        raise ValueError('limit must be positive and offset must be nonnegative')
     return limit, offset
 
 

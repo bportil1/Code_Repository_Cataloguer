@@ -12,10 +12,10 @@ from typing import Any, Callable, Iterable
 
 from .grammar_coverage import grammar_register
 
-INVENTORY_SCHEMA = "cps.atlas.source-inventory@1"
-DEFAULT_ATLAS_EXTENSIONS = (".atl", ".atlas", ".atls")
+INVENTORY_SCHEMA = "code-analyzer.atlas.source-inventory@1"
+DEFAULT_ATLAS_EXTENSIONS = (".as", ".atl", ".atlas", ".atls")
 DEFAULT_C_EXTENSIONS = (".c", ".h")
-DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+DEFAULT_MAX_BYTES = None
 
 
 def normalize_extensions(extensions: Iterable[str]) -> tuple[str, ...]:
@@ -80,12 +80,12 @@ def _newline_style(data: bytes) -> str:
     return "mixed" if len(styles) > 1 else (styles[0] if styles else "none")
 
 
-def _read_metadata(path: Path, root: Path, kind: str, max_bytes: int) -> dict[str, Any]:
+def _read_metadata(path: Path, root: Path, kind: str, max_bytes: int | None) -> dict[str, Any]:
     # Do not store decoded source in the exported inventory.
-    # Bound reads even when a source file is unexpectedly large.
+    # Honor an explicit caller-selected byte budget, if provided.
     with path.open("rb") as source:
-        data = source.read(max_bytes + 1)
-    if len(data) > max_bytes:
+        data = source.read() if max_bytes is None else source.read(max_bytes + 1)
+    if max_bytes is not None and len(data) > max_bytes:
         raise ValueError(f"file exceeds max_bytes={max_bytes}")
     decoded, encoding = _decode_source(data)
     return {
@@ -105,7 +105,7 @@ def _root_files(
     kind: str,
     extensions: tuple[str, ...],
     include_hidden: bool,
-    max_bytes: int,
+    max_bytes: int | None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     records: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
@@ -157,7 +157,7 @@ def build_inventory(
     c_root: Path | None = None,
     atlas_extensions: Iterable[str] = DEFAULT_ATLAS_EXTENSIONS,
     include_hidden: bool = False,
-    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> dict[str, Any]:
     """Inventory sources without parsing them or exporting their contents.
 
@@ -172,7 +172,7 @@ def build_inventory(
     other = Path(c_root).expanduser() if c_root is not None else None
     if other is not None and (not other.is_dir() or other.is_symlink()):
         raise ValueError(f"C source directory does not exist or is a symlink: {other}")
-    if max_bytes <= 0:
+    if max_bytes is not None and max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
 
     suffixes = normalize_extensions(atlas_extensions)

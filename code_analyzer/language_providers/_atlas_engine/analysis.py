@@ -19,7 +19,7 @@ from .parser import ParseConfig
 from .reconnaissance import DEFAULT_MAX_BYTES
 from .semantics import SymbolConfig, SymbolIndexResult, index_symbols
 
-ANALYSIS_SCHEMA = "cps.atlas.analysis@1"
+ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
 
 @dataclass(frozen=True)
@@ -229,7 +229,7 @@ def analyze_source(source: str, *, source_name: str = "<memory>",
 
 
 def analyze_file(path: Path, *, config: AnalysisConfig | None = None,
-                 max_bytes: int = DEFAULT_MAX_BYTES) -> AnalysisResult:
+                 max_bytes: int | None = DEFAULT_MAX_BYTES) -> AnalysisResult:
     options = config or AnalysisConfig()
     extraction = extract_file(
         path, lexer_config=options.lexer, parse_config=options.parser,

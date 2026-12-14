@@ -11,7 +11,7 @@ from typing import Any, Union
 
 from .tokens import LexDiagnostic, SourceSpan, Token
 
-PARSE_SCHEMA = "cps.atlas.structural-ast@1"
+PARSE_SCHEMA = "code-analyzer.atlas.structural-ast@1"
 
 
 @dataclass(frozen=True)

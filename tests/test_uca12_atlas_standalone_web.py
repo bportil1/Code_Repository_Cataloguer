@@ -19,10 +19,10 @@ def test_inventory_does_not_follow_symlinks_or_dependencies(tmp_path):
     assert atlas_files(tmp_path, query="sub") == ["nested/sub.atl"]
 
 
-def test_cps_parser_runs_through_navigation_snapshot(tmp_path):
-    (tmp_path / "sample.atlas").write_text("TEST ALPHA;\nMEASURE VOLTAGE;\nEND;\n")
+def test_atlas_parser_runs_through_navigation_snapshot(tmp_path):
+    (tmp_path / "sample.atlas").write_text("TEST ALPHA$\nMEASURE VOLTAGE$\nEND$\n")
     snapshot = build_navigation_snapshot("sample.atlas", tmp_path)
-    assert snapshot["provider_id"] == "cps.atlas.structural"
+    assert snapshot["provider_id"] == "code-analyzer.atlas.structural"
     assert snapshot["language"] == "atlas"
     assert snapshot["items"]
     assert snapshot["source_revision_verified"] is True
@@ -40,9 +40,9 @@ def test_standalone_ui_exposes_atlas_tab_and_script():
 
 @pytest.mark.skipif(__import__("importlib").util.find_spec("flask") is None,
                     reason="Flask not installed in isolated test environment")
-def test_web_endpoints_use_active_repository_and_cps_parser(tmp_path):
+def test_web_endpoints_use_active_repository_and_atlas_parser(tmp_path):
     from code_analyzer.web.app import create_app
-    (tmp_path / "trial.as").write_text("TEST ALPHA;\nMEASURE VOLTAGE;\nEND;\n")
+    (tmp_path / "trial.as").write_text("TEST ALPHA$\nMEASURE VOLTAGE$\nEND$\n")
     app = create_app(tmp_path)
     with app.test_client() as client:
         listing = client.get("/api/atlas/files").get_json()
@@ -51,7 +51,7 @@ def test_web_endpoints_use_active_repository_and_cps_parser(tmp_path):
         assert bad.status_code == 400
         good = client.post("/api/atlas/analyze", json={"path": "trial.as"})
         assert good.status_code == 200
-        assert good.get_json()["snapshot"]["provider_id"] == "cps.atlas.structural"
+        assert good.get_json()["snapshot"]["provider_id"] == "code-analyzer.atlas.structural"
 
 
 def test_atlas_route_handlers_execute_with_active_repository_without_flask(tmp_path, monkeypatch):
@@ -59,7 +59,7 @@ def test_atlas_route_handlers_execute_with_active_repository_without_flask(tmp_p
     import runpy
     import sys
     import types
-    (tmp_path / "cps.as").write_text("TEST ALPHA;\nMEASURE VOLTAGE;\nEND;\n")
+    (tmp_path / "sample.as").write_text("TEST ALPHA$\nMEASURE VOLTAGE$\nEND$\n")
     routes = {}
 
     class DummyApp:
@@ -77,7 +77,7 @@ def test_atlas_route_handlers_execute_with_active_repository_without_flask(tmp_p
                 return function
             return register
 
-    fake_request = types.SimpleNamespace(args={"offset": "0", "limit": "100"}, get_json=lambda **kwargs: {"path": "cps.as"})
+    fake_request = types.SimpleNamespace(args={"offset": "0", "limit": "100"}, get_json=lambda **kwargs: {"path": "sample.as"})
     monkeypatch.setitem(sys.modules, "flask", types.SimpleNamespace(
         jsonify=lambda data: data, request=fake_request,
     ))
@@ -85,12 +85,15 @@ def test_atlas_route_handlers_execute_with_active_repository_without_flask(tmp_p
     analyzer = types.SimpleNamespace(project_root=tmp_path)
     impl["register_atlas_routes"](DummyApp(), analyzer)
     found = routes[("GET", "/api/atlas/files")]()
-    assert found["paths"] == ["cps.as"]
+    assert found["paths"] == ["sample.as"]
     ok = routes[("POST", "/api/atlas/analyze")]()
-    assert ok["snapshot"]["provider_id"] == "cps.atlas.structural"
-    fake_request.get_json = lambda **kwargs: {"path": "../cps.as"}
+    assert ok["snapshot"]["provider_id"] == "code-analyzer.atlas.structural"
+    artifact = ok["snapshot"]["provider_artifact"]
+    assert artifact["summary"]["statement_count"] == 3
+    assert len(artifact["graph"]["edges"]) == 3
+    fake_request.get_json = lambda **kwargs: {"path": "../sample.as"}
     rejected, status = routes[("POST", "/api/atlas/analyze")]()
     assert status == 400 and "error" in rejected
-    fake_request.get_json = lambda **kwargs: {"path": "cps.py"}
+    fake_request.get_json = lambda **kwargs: {"path": "sample.py"}
     rejected, status = routes[("POST", "/api/atlas/analyze")]()
     assert status == 400

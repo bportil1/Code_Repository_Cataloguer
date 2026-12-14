@@ -268,14 +268,14 @@ class CodeAnalyzer:
         No pruning or approximation: every cell in the window is the same exact
         rooted comparison used by the full matrix. Pairs outside it are omitted.
         """
-        for name, value, low, high in (
-            ('row_offset', row_offset, 0, 100_000_000),
-            ('column_offset', column_offset, 0, 100_000_000),
-            ('row_limit', row_limit, 1, 50),
-            ('column_limit', column_limit, 1, 50),
+        for name, value, low in (
+            ('row_offset', row_offset, 0),
+            ('column_offset', column_offset, 0),
+            ('row_limit', row_limit, 1),
+            ('column_limit', column_limit, 1),
         ):
-            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
-                raise ValueError(f'{name} must be an integer between {low} and {high}')
+            if isinstance(value, bool) or not isinstance(value, int) or value < low:
+                raise ValueError(f'{name} must be an integer at least {low}')
         config = self.similarity_config(context_depth=context_depth,
             distance_decay=distance_decay, external_import_weight=external_import_weight)
         graph = self._current_similarity_graph()
@@ -323,7 +323,7 @@ class CodeAnalyzer:
         self,
         function_id: str,
         *,
-        limit: int = 8,
+        limit: int | None = None,
         threshold: float = 0.0,
         context_depth: int = 1,
         distance_decay: float = 0.5,
@@ -332,7 +332,7 @@ class CodeAnalyzer:
         graph = self._current_similarity_graph()
         if function_id not in graph.nodes:
             raise ValueError(f"Unknown function node: {function_id}")
-        if limit < 1:
+        if limit is not None and limit < 1:
             raise ValueError("limit must be positive")
         if not 0.0 <= threshold <= 1.0:
             raise ValueError("threshold must be between 0 and 1")
@@ -355,7 +355,7 @@ class CodeAnalyzer:
 
         catalog = self.catalog(refresh=False)
         neighbors = []
-        for other_id, score in scored[: int(limit)]:
+        for other_id, score in scored[:limit]:
             item = catalog.nodes.get(other_id)
             neighbors.append({
                 "id": other_id,
@@ -380,8 +380,8 @@ class CodeAnalyzer:
         self,
         *,
         threshold: float = 0.65,
-        limit: int = 50,
-        factor_limit: int = 12,
+        limit: int | None = None,
+        factor_limit: int | None = None,
         context_depth: int = 1,
         distance_decay: float = 0.5,
         external_import_weight: float = 0.20,
@@ -395,8 +395,8 @@ class CodeAnalyzer:
         graph = self._current_similarity_graph()
         with self._similarity_scores(graph, config) as scores:
             result = find_duplicate_candidates(
-                graph, config, threshold=float(threshold), limit=int(limit),
-                factor_limit=int(factor_limit), scores=scores,
+                graph, config, threshold=float(threshold), limit=int(limit) if limit is not None else None,
+                factor_limit=int(factor_limit) if factor_limit is not None else None, scores=scores,
             )
         if include_source:
             catalog = self.catalog(refresh=False)
@@ -428,7 +428,7 @@ class CodeAnalyzer:
         distance_decay: float = 0.5,
         external_import_weight: float = 0.20,
         ordering: str = "qualified_name",
-        common_factor_limit: int = 25,
+        common_factor_limit: int | None = None,
     ) -> dict:
         graph = self._current_similarity_graph()
         config = self.similarity_config(
@@ -445,7 +445,7 @@ class CodeAnalyzer:
         )
         response = cluster_result.to_dict()
         common_factors = cluster_common_factors(
-            graph, cluster_result, limit=int(common_factor_limit)
+            graph, cluster_result, limit=int(common_factor_limit) if common_factor_limit is not None else None
         )
         for cluster in response["clusters"]:
             cluster["common_factors"] = common_factors.get(cluster["cluster"], [])

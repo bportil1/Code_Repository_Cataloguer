@@ -21,10 +21,10 @@ from .reconnaissance import (
     normalize_extensions,
 )
 
-VALIDATION_SCHEMA = "cps.atlas.validation@1"
-CORPUS_SCHEMA = "cps.atlas.validation-corpus@1"
+VALIDATION_SCHEMA = "code-analyzer.atlas.validation@1"
+CORPUS_SCHEMA = "code-analyzer.atlas.validation-corpus@1"
 ENCODINGS = ("auto", "utf-8", "utf-16", "cp1252", "latin-1")
-MAX_CORPUS_FILES = 10000
+
 
 
 def _ratio(numerator: int, denominator: int) -> float | None:
@@ -190,17 +190,17 @@ def validate_source(
 
 def validate_file(
     path: Path, *, config: AnalysisConfig | None = None,
-    encoding: str = "auto", max_bytes: int = DEFAULT_MAX_BYTES,
+    encoding: str = "auto", max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> dict[str, Any]:
-    """Inspect one non-symlink source file with bounded binary I/O."""
+    """Inspect one non-symlink source file with an optional caller-selected byte budget."""
     path = Path(path).expanduser()
-    if max_bytes <= 0:
+    if max_bytes is not None and max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"source must be a regular non-symlink file: {path}")
     with path.open("rb") as stream:
-        raw = stream.read(max_bytes + 1)
-    if len(raw) > max_bytes:
+        raw = stream.read() if max_bytes is None else stream.read(max_bytes + 1)
+    if max_bytes is not None and len(raw) > max_bytes:
         raise ValueError(f"source exceeds max_bytes={max_bytes}: {path}")
     source, used, fallback_warning = _decode_legacy(raw, encoding)
     if "\x00" in source:
@@ -227,8 +227,8 @@ def _iter_sources(root: Path, extensions: tuple[str, ...], include_hidden: bool)
 
 def validate_corpus(
     root: Path, *, config: AnalysisConfig | None = None,
-    encoding: str = "auto", max_bytes: int = DEFAULT_MAX_BYTES,
-    max_files: int = MAX_CORPUS_FILES,
+    encoding: str = "auto", max_bytes: int | None = DEFAULT_MAX_BYTES,
+    max_files: int | None = None,
     extensions: Iterable[str] = DEFAULT_ATLAS_EXTENSIONS,
     include_hidden: bool = False,
 ) -> dict[str, Any]:
@@ -236,7 +236,7 @@ def validate_corpus(
     root = Path(root).expanduser()
     if not root.is_dir() or root.is_symlink():
         raise ValueError(f"root must be a non-symlink directory: {root}")
-    if max_files < 1 or max_bytes <= 0:
+    if (max_files is not None and max_files < 1) or (max_bytes is not None and max_bytes <= 0):
         raise ValueError("max_files and max_bytes must be positive")
     if encoding not in ENCODINGS:
         raise ValueError(f"encoding must be one of: {', '.join(ENCODINGS)}")
@@ -247,7 +247,7 @@ def validate_corpus(
     try:
         for p in _iter_sources(root, suffixes, include_hidden):
             visited += 1
-            if visited > max_files:
+            if max_files is not None and visited > max_files:
                 failures.append({"path": ".", "code": "CORPUS_FILE_LIMIT",
                                  "message": f"more than {max_files} files matched; report is incomplete"})
                 break

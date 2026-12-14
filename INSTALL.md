@@ -179,4 +179,4 @@ Uninstalling the package does not remove source repositories, HTML reports, PAH'
 
 ---
 
-**Document authored by Bryan Portillo.** Code Analyzer is an independent analyzer with optional PAH supervision. The ATLAS parsing pathway uses a CPS Analysis Lab-derived snapshot and retains its own research lineage; source-level static evidence is not a claim of verified execution semantics.
+**Document authored by Bryan Portillo.** Code Analyzer is an independent analyzer with optional PAH supervision. The ATLAS parsing pathway uses a prior standalone ATLAS engine-derived snapshot and retains its own research lineage; source-level static evidence is not a claim of verified execution semantics.

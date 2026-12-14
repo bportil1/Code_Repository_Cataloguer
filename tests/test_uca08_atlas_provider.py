@@ -31,7 +31,7 @@ def test_capabilities_and_structural_items(tmp_path):
     assert not provider.descriptor.capabilities.similarity
     result = atlas_enabled_registry().analyze(file, tmp_path)
     assert result.language == "atlas"
-    assert result.provider_artifact["schema"] == "cps.atlas.analysis@1"
+    assert result.provider_artifact["schema"] == "code-analyzer.atlas.analysis@1"
     assert result.provider_artifact["summary"]["semantic_verified_count"] == 0
     assert result.items
     assert {item.confidence for item in result.items} == {"unverified"}

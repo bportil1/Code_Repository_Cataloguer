@@ -14,9 +14,9 @@ Code Analyzer software integration and documentation
 
 ## Attribution and scope
 
-Code Analyzer's Python catalog, local interface, similarity tools and module integration are documented here as part of the Code Repository Cataloguer research-software project. The bundled ATLAS engine is a copied snapshot of work from **CPS Analysis Lab**. ATLAS results are structural and **unverified**. The separate provenance of that engine must not be conflated with the Code Analyzer integration work. The statements in this manual describe capabilities observable in the supplied version, not a claim of exclusive authorship of all dependencies or underlying techniques.
+Code Analyzer's Python catalog, local interface, similarity tools and module integration are documented here as part of the Code Repository Cataloguer research-software project. The bundled ATLAS engine is a copied snapshot of work from the **prior standalone ATLAS analysis project**. ATLAS results are structural and **unverified**. The separate provenance of that engine must not be conflated with the Code Analyzer integration work. The statements in this manual describe capabilities observable in the supplied version, not a claim of exclusive authorship of all dependencies or underlying techniques.
 
-> **START HERE** — Choose a local repository → inspect **Repository Map** → open a symbol → use **Dependencies** or **Definitions** for source relationships → use **Similarity** for Python function comparisons → use **ATLAS · CPS** only when the repository contains supported ATLAS sources.
+> **START HERE** — Choose a local repository → inspect **Repository Map** → open a symbol → use **Dependencies** or **Definitions** for source relationships → use **Similarity** for Python function comparisons → use **ATLAS** only when the repository contains supported ATLAS sources.
 
 ## 1. Requirements and first session
 
@@ -38,7 +38,7 @@ Open `http://127.0.0.1:5000`. The executable also accepts `--port`, `--exclude` 
 | **Dependencies** | Inspect module-level imports, dependency uses and redundancy context | Python AST catalog |
 | **Definitions** | Find recorded modules, classes, functions and methods | Python AST catalog |
 | **Similarity** | Compare functions, build matrices, find duplicate candidates and clusters | Python functions / methods |
-| **ATLAS · CPS** | Inspect ATLAS file inventory, structural candidates, source locations and diagnostics | `.as`, `.atl`, `.atlas` |
+| **ATLAS** | Inspect ATLAS file inventory, structural candidates, source locations and diagnostics | `.as`, `.atl`, `.atlas` |
 
 The five views share a repository selection, but **they do not share a single language-semantic model**. The Python workflows are not applied to ATLAS files simply because both appear in the same interface.
 
@@ -139,9 +139,9 @@ A high similarity score is a *review candidate*. It does not establish redundant
 
 Choose the number of clusters (`k`) and run clustering. The implementation treats each function's matrix row as a similarity profile, computes deterministic K-means with a configured seed, and displays a two-dimensional PCA projection. Inspect membership and common factors; the plot's spatial distances are a visualization of similarity profiles, not physical or causal distances.
 
-## 6. ATLAS · CPS — structural source inspection
+## 6. ATLAS — structural source inspection
 
-ATLAS is a separate, **read-only** route derived from CPS Analysis Lab's parser snapshot. It accepts files with these suffixes:
+ATLAS is a separate, **read-only** route derived from the prior standalone ATLAS analysis project's parser snapshot. It accepts files with these suffixes:
 
 ```text
 .as   .atl   .atlas
@@ -150,7 +150,7 @@ ATLAS is a separate, **read-only** route derived from CPS Analysis Lab's parser 
 ### 6.1 Inspect an ATLAS file
 
 1. Open a local repository containing one or more supported files.
-2. Switch to **ATLAS · CPS**.
+2. Switch to **ATLAS**.
 3. Use the inventory filter, file list, and pagination to choose a file.
 4. Select the file and start its analysis.
 5. Review structural candidate nodes, operation or statement labels, source spans and diagnostics.
@@ -268,10 +268,10 @@ For defensible results: retain input revisions, record similarity configuration,
 | Call neighborhood | Statically resolved incoming/outgoing relations around a function or method |
 | Similarity profile | One function's comparisons with other functions in the selected repository |
 | Duplicate candidate | A function pair above a selected similarity threshold; subject to review |
-| ATLAS structural candidate | Source-linked item produced by the integrated CPS parser, not semantically verified |
+| ATLAS structural candidate | Source-linked item produced by the integrated ATLAS parser, not semantically verified |
 | PAH instance | An independently supervised process representing one module invocation |
 | Source index | Rebuildable repository-local reference data used for lookup and refresh |
 
 ---
 
-**Document authored by Bryan Portillo.** This guide describes the Code Analyzer application, its Code Repository Cataloguer distribution, and its integration with a CPS Analysis Lab-derived ATLAS parser. The latter remains an acknowledged antecedent. Other software and scientific methods retain their respective origins.
+**Document authored by Bryan Portillo.** This guide describes the Code Analyzer application, its Code Repository Cataloguer distribution, and its integration with a prior standalone ATLAS engine-derived ATLAS parser. The latter remains an acknowledged antecedent. Other software and scientific methods retain their respective origins.

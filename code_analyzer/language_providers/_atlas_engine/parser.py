@@ -177,7 +177,7 @@ def parse_source(
 
 def parse_file(
     path: Path, *, config: ParseConfig | None = None,
-    lexer_config: LexerConfig | None = None, max_bytes: int = DEFAULT_MAX_BYTES,
+    lexer_config: LexerConfig | None = None, max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> ParseResult:
     return parse_tokens(lex_file(path, config=lexer_config,
                                   include_trivia=True, max_bytes=max_bytes), config=config)

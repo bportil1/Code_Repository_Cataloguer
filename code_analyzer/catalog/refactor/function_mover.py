@@ -65,12 +65,12 @@ class FunctionMoveService:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent_fd)
             try:
                 before = os.fstat(fd)
-                if not stat.S_ISREG(before.st_mode) or before.st_size > 16 * 1024 * 1024:
-                    raise ValueError("Source must be a regular file of at most 16 MiB")
+                if not stat.S_ISREG(before.st_mode):
+                    raise ValueError("Source must be a regular file")
                 with os.fdopen(os.dup(fd), "rb") as handle:
-                    raw = handle.read(16 * 1024 * 1024 + 1)
+                    raw = handle.read()
                 after = os.fstat(fd)
-                if len(raw) > 16 * 1024 * 1024 or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                if len(raw) != before.st_size or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                     raise ValueError("Source changed during descriptor verification")
                 current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
                 if (current.st_dev, current.st_ino) != (after.st_dev, after.st_ino):
@@ -289,7 +289,7 @@ class FunctionMoveService:
         for path in self._pending_journal_files():
             item = {"transaction_id": path.stem, "status": "manual_review", "files": []}
             try:
-                if path.suffix != ".json" or path.is_symlink() or path.stat().st_size > 64 * 1024 * 1024:
+                if path.suffix != ".json" or path.is_symlink() or not path.is_file():
                     raise ValueError("Invalid transaction journal")
                 record = json.loads(path.read_text(encoding="utf-8"))
                 if record.get("version") != 1 or record.get("transaction_id") != path.stem or not isinstance(record.get("changes"), list) or not record["changes"]:

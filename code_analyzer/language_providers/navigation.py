@@ -1,7 +1,7 @@
 """UCA-09: read-only, source-revision-aware navigation projections.
 
-This module intentionally does not expose provider-specific source fragments,
-change the legacy Python index, or claim ATLAS semantic verification.
+The default projection remains navigation-only. Explicit artifact access preserves
+provider-owned evidence without changing the Python index or semantic claims.
 """
 from __future__ import annotations
 
@@ -15,8 +15,6 @@ from .contracts import CONTRACT_VERSION
 from .atlas_registry import atlas_enabled_registry
 
 NAVIGATION_SCHEMA = "code-analyzer.provider-navigation@1"
-MAX_SOURCE_BYTES = 8 * 1024 * 1024
-MAX_NAVIGATION_ITEMS = 5000
 
 
 class SourceChangedError(ValueError):
@@ -27,7 +25,7 @@ def _verified_source_digest(path: Path, root: Path) -> str:
     """Read a local source without following symlink components.
 
     The registry separately checks containment; avoid trusting path strings
-    after verification. This is a bounded identity check, not an immutable
+    after verification. This is a streamed identity check, not an immutable
     filesystem snapshot against an uncooperative concurrent writer.
     """
     relative = path.relative_to(root)
@@ -44,33 +42,37 @@ def _verified_source_digest(path: Path, root: Path) -> str:
             fd = os.open(component, flags | directory | nofollow, dir_fd=parent_fd)
             os.close(parent_fd)
             parent_fd = fd
-        fd = os.open(relative.parts[-1], flags | nofollow, dir_fd=parent_fd)
+        fd = os.open(relative.parts[-1], flags | nofollow | getattr(os, 'O_NONBLOCK', 0), dir_fd=parent_fd)
         try:
             before = os.fstat(fd)
-            if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_SOURCE_BYTES:
-                raise ValueError("Unsupported source type or size")
-            chunks = []
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError("Unsupported source type")
+            digest = sha256()
             length = 0
             while True:
-                block = os.read(fd, min(65536, MAX_SOURCE_BYTES + 1 - length))
+                block = os.read(fd, 65536)
                 if not block:
                     break
                 length += len(block)
-                if length > MAX_SOURCE_BYTES:
-                    raise ValueError("Source exceeds navigation size limit")
-                chunks.append(block)
+                digest.update(block)
             after = os.fstat(fd)
             if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                 raise SourceChangedError("Source changed during fingerprinting")
-            return sha256(b''.join(chunks)).hexdigest()
+            if length != before.st_size:
+                raise SourceChangedError('Source size changed during fingerprinting')
+            current = os.stat(relative.parts[-1], dir_fd=parent_fd, follow_symlinks=False)
+            if (current.st_dev, current.st_ino) != (after.st_dev, after.st_ino):
+                raise SourceChangedError('Source replaced during fingerprinting')
+            return digest.hexdigest()
         finally:
             os.close(fd)
     finally:
         os.close(parent_fd)
 
 
-def build_navigation_snapshot(source: str | Path, repository_root: str | Path) -> dict:
-    """Analyze one explicitly selected source and return navigation-only data.
+def build_navigation_snapshot(source: str | Path, repository_root: str | Path,
+                              *, include_provider_artifact: bool = False) -> dict:
+    """Analyze one explicitly selected source and return navigation data and optional complete local evidence.
 
     This opt-in function never edits source files or publishes an artifact.
     It preserves provider confidence, so ATLAS candidates are not upgraded to
@@ -92,8 +94,6 @@ def build_navigation_snapshot(source: str | Path, repository_root: str | Path) -
         raise SourceChangedError("Source revision changed during analysis")
     if result.contract_version != CONTRACT_VERSION:
         raise ValueError("Incompatible provider result")
-    if len(result.items) > MAX_NAVIGATION_ITEMS:
-        raise ValueError("Too many structural items to publish")
     nodes = []
     ids = set()
     for item in result.items:
@@ -114,7 +114,7 @@ def build_navigation_snapshot(source: str | Path, repository_root: str | Path) -
             # ATLAS graphs may contain nonhierarchical relationships: do not
             # synthesize parents from graph edges.
             raise ValueError("Unknown hierarchy parent")
-    return {
+    snapshot = {
         "schema": NAVIGATION_SCHEMA,
         "provider_contract": CONTRACT_VERSION,
         "provider_id": result.provider_id,
@@ -128,3 +128,7 @@ def build_navigation_snapshot(source: str | Path, repository_root: str | Path) -
         "semantics_verified": provider.descriptor.capabilities.semantic,
         "provenance_note": "Source bytes matched before and after local parsing; no immutable snapshot guarantee",
     }
+    if include_provider_artifact:
+        snapshot["provider_artifact"] = dict(result.provider_artifact)
+        snapshot["artifact_policy"] = "local_only_may_contain_source_fragments"
+    return snapshot

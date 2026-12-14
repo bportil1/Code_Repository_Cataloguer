@@ -28,7 +28,7 @@ def create_app(
 
     app = Flask(__name__)
 
-    # UCA: expose the existing CPS Lab ATLAS provider in standalone Code Analyzer.
+    # UCA: expose the existing ATLAS provider in standalone Code Analyzer.
     from .atlas_routes import register_atlas_routes
     register_atlas_routes(app, analyzer)
 
@@ -259,7 +259,7 @@ def create_app(
         try:
             return jsonify(analyzer.similarity_neighbors(
                 str(payload.get("function_id", "")),
-                limit=int(payload.get("limit", 8)),
+                limit=int(payload["limit"]) if payload.get("limit") is not None else None,
                 threshold=float(payload.get("threshold", 0.0)),
                 context_depth=int(payload.get("context_depth", 1)),
                 distance_decay=float(payload.get("distance_decay", 0.5)),
@@ -274,8 +274,8 @@ def create_app(
         try:
             return jsonify(analyzer.duplicate_candidates(
                 threshold=float(payload.get("threshold", 0.65)),
-                limit=int(payload.get("limit", 50)),
-                factor_limit=int(payload.get("factor_limit", 12)),
+                limit=int(payload["limit"]) if payload.get("limit") is not None else None,
+                factor_limit=int(payload["factor_limit"]) if payload.get("factor_limit") is not None else None,
                 context_depth=int(payload.get("context_depth", 1)),
                 distance_decay=float(payload.get("distance_decay", 0.5)),
                 external_import_weight=float(payload.get("external_import_weight", 0.20)),
@@ -298,7 +298,7 @@ def create_app(
                 distance_decay=float(payload.get("distance_decay", 0.5)),
                 external_import_weight=float(payload.get("external_import_weight", 0.20)),
                 ordering=str(payload.get("ordering", "qualified_name")),
-                common_factor_limit=25,
+                common_factor_limit=int(payload["common_factor_limit"]) if payload.get("common_factor_limit") is not None else None,
             ))
         except (KeyError, TypeError, ValueError) as exc:
             return jsonify({"error": str(exc)}), 400

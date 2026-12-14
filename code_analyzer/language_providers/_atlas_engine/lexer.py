@@ -198,17 +198,17 @@ def lex_source(
 
 def lex_file(
     path: Path, *, config: LexerConfig | None = None,
-    include_trivia: bool = True, max_bytes: int = DEFAULT_MAX_BYTES,
+    include_trivia: bool = True, max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> LexResult:
-    """Read a regular source file locally, with a bounded binary read."""
+    """Read a regular source file locally, with an optional caller-selected byte budget."""
     path = Path(path).expanduser()
-    if max_bytes <= 0:
+    if max_bytes is not None and max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"source is not a regular non-symlink file: {path}")
     with path.open("rb") as stream:
-        raw = stream.read(max_bytes + 1)
-    if len(raw) > max_bytes:
+        raw = stream.read() if max_bytes is None else stream.read(max_bytes + 1)
+    if max_bytes is not None and len(raw) > max_bytes:
         raise ValueError(f"source exceeds max_bytes={max_bytes}: {path}")
     decoded, encoding = _decode_source(raw)
     return replace(lex_source(decoded, source_name=str(path), config=config,

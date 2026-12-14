@@ -12,7 +12,7 @@ def test_atlas_navigation_preserves_candidate_confidence(tmp_path):
     path=tmp_path/'case.atl'; path.write_text('TEST ALPHA;\nMEASURE VOLTAGE;\nEND;\n')
     snap=build_navigation_snapshot('case.atl',tmp_path)
     assert snap['schema']=='code-analyzer.provider-navigation@1'
-    assert snap['provider_id']=='cps.atlas.structural'
+    assert snap['provider_id']=='code-analyzer.atlas.structural'
     assert snap['capabilities']['structural'] is True
     assert snap['capabilities']['semantic'] is False
     assert snap['semantics_verified'] is False

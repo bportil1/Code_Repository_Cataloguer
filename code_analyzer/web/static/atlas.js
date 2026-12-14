@@ -136,7 +136,7 @@
     const requestedPath = selectedPath;
     const current = ++generation;
     analyze.disabled = true;
-    runStatus.textContent = `Running CPS ATLAS parser on ${requestedPath}…`;
+    runStatus.textContent = `Running ATLAS parser on ${requestedPath}…`;
     try {
       const data = await jsonRequest("/api/atlas/analyze", {
         method: "POST", headers: {"Content-Type": "application/json"},

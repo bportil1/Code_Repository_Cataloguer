@@ -129,8 +129,10 @@ def test_window_cells_match_full_matrix_without_claiming_exhaustiveness(tmp_path
     assert window['column_labels'] == list(expected.labels[2:4])
     with pytest.raises(ValueError):
         analyzer.similarity_matrix_window(row_offset=-1)
+    large = analyzer.similarity_matrix_window(row_limit=501, column_limit=501)
+    assert large["matrix"] == [list(row) for row in expected.matrix]
     with pytest.raises(ValueError):
-        analyzer.similarity_matrix_window(row_limit=501)
+        analyzer.similarity_matrix_window(row_limit=0)
     with pytest.raises(ValueError):
         analyzer.similarity_matrix_window(column_offset=True)
 

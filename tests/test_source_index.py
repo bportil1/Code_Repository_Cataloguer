@@ -64,8 +64,9 @@ def test_symbols_filters_pagination_and_line_ranges(tmp_path: Path):
         analyzer.lookup_symbols(line=2)
     with pytest.raises(ValueError, match='Unknown symbol'):
         analyzer.lookup_symbols(kind='import')
+    assert len(analyzer.lookup_symbols(limit=2000)["items"]) == 6
     with pytest.raises(ValueError):
-        analyzer.lookup_symbols(limit=2000)
+        analyzer.lookup_symbols(limit=0)
 
 
 def test_file_lookup_includes_parse_errors_and_hashes(tmp_path: Path):

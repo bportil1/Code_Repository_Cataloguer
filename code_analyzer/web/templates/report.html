@@ -40,7 +40,7 @@
     <button class="tab" data-view="dependencies">Dependencies</button>
     <button class="tab" data-view="definitions">Definitions</button>
     <button class="tab" data-view="similarity">Similarity</button>
-    <button class="tab" data-view="atlas">ATLAS · CPS</button>
+    <button class="tab" data-view="atlas">ATLAS</button>
   </nav>
 
   <main>
@@ -100,7 +100,7 @@
         </div>
 
         <div id="repository-map-similarity-controls" class="repository-map-similarity-controls" hidden>
-          <label><span>Similarity depth</span><input id="repository-map-similarity-depth" data-similarity-setting="context_depth" type="number" min="0" max="5" step="1" value="1"></label>
+          <label><span>Similarity depth</span><input id="repository-map-similarity-depth" data-similarity-setting="context_depth" type="number" min="0" step="1" value="1"></label>
           <label><span>Distance decay</span><input id="repository-map-decay" data-similarity-setting="distance_decay" type="number" min="0" max="1" step="0.05" value="0.50"></label>
           <label><span>External import weight</span><input id="repository-map-import-weight" data-similarity-setting="external_import_weight" type="number" min="0" max="1" step="0.05" value="0.20"></label>
           <label id="repository-map-duplicate-threshold-wrap" hidden><span>Duplicate threshold</span><input id="repository-map-duplicate-threshold" type="number" min="0" max="1" step="0.05" value="0.65"></label>
@@ -175,10 +175,10 @@
       </aside>
     </section>
 
-    <section id="atlas-view" class="view" aria-label="CPS Lab ATLAS source analysis">
+    <section id="atlas-view" class="view" aria-label="ATLAS source analysis">
       <section class="panel atlas-intro">
-        <h2>ATLAS source analysis · CPS Analysis Lab</h2>
-        <p class="muted">Uses the integrated CPS Analysis Lab ATLAS parser for .as, .atl and .atlas sources in the currently opened repository. Parsing is read-only. Statements, operations, symbols and references are <strong>structural candidates</strong>; they do not establish verified IEEE 716 grammar, execution order or hardware connectivity.</p>
+        <h2>ATLAS source analysis</h2>
+        <p class="muted">Uses the integrated ATLAS parser for .as, .atl and .atlas sources in the currently opened repository. Parsing is read-only. Statements, operations, symbols and references are <strong>structural candidates</strong>; they do not establish verified IEEE 716 grammar, execution order or hardware connectivity.</p>
         <p class="muted">Python catalog, similarity and refactoring views remain Python-only. Open a repository containing ATLAS files to inspect those files here.</p>
       </section>
       <div class="atlas-layout">
@@ -200,7 +200,7 @@
         </section>
         <section class="panel atlas-results-panel">
           <h3>Structural analysis</h3>
-          <p id="atlas-analysis-status" class="muted" role="status">Select an ATLAS source file to run the CPS parser.</p>
+          <p id="atlas-analysis-status" class="muted" role="status">Select an ATLAS source file to run the ATLAS parser.</p>
           <div id="atlas-overview"></div>
           <label for="atlas-node-search">Filter structural nodes</label>
           <input id="atlas-node-search" type="search" placeholder="Kind, name or line">
@@ -322,7 +322,7 @@
         <div class="similarity-controls">
           <label><span>Left function</span><select id="similarity-left"></select></label>
           <label><span>Right function</span><select id="similarity-right"></select></label>
-          <label><span>Context depth</span><input id="similarity-depth" data-similarity-setting="context_depth" type="number" min="0" max="5" step="1" value="1"></label>
+          <label><span>Context depth</span><input id="similarity-depth" data-similarity-setting="context_depth" type="number" min="0" step="1" value="1"></label>
           <label><span>Distance decay</span><input id="similarity-decay" data-similarity-setting="distance_decay" type="number" min="0" max="1" step="0.05" value="0.50"></label>
           <label><span>External import weight</span><input id="similarity-import-weight" data-similarity-setting="external_import_weight" type="number" min="0" max="1" step="0.05" value="0.20"></label>
         </div>
@@ -379,7 +379,7 @@
             </div>
           </div>
           <div class="similarity-controls similarity-shared-controls">
-            <label><span>Context depth</span><input id="similarity-matrix-depth" data-similarity-setting="context_depth" type="number" min="0" max="5" step="1" value="1"></label>
+            <label><span>Context depth</span><input id="similarity-matrix-depth" data-similarity-setting="context_depth" type="number" min="0" step="1" value="1"></label>
             <label><span>Distance decay</span><input id="similarity-matrix-decay" data-similarity-setting="distance_decay" type="number" min="0" max="1" step="0.05" value="0.50"></label>
             <label><span>External import weight</span><input id="similarity-matrix-import-weight" data-similarity-setting="external_import_weight" type="number" min="0" max="1" step="0.05" value="0.20"></label>
           </div>
@@ -410,10 +410,10 @@
           </div>
           <div class="duplicate-controls">
             <label><span>Minimum similarity</span><input id="similarity-duplicate-threshold" type="number" min="0" max="1" step="0.05" value="0.65"></label>
-            <label><span>Maximum results</span><input id="similarity-duplicate-limit" type="number" min="1" max="500" step="1" value="50"></label>
+            <label><span>Maximum results</span><input id="similarity-duplicate-limit" type="number" min="1" step="1" value="50"></label>
           </div>
           <div class="similarity-controls similarity-shared-controls">
-            <label><span>Context depth</span><input id="similarity-duplicate-depth" data-similarity-setting="context_depth" type="number" min="0" max="5" step="1" value="1"></label>
+            <label><span>Context depth</span><input id="similarity-duplicate-depth" data-similarity-setting="context_depth" type="number" min="0" step="1" value="1"></label>
             <label><span>Distance decay</span><input id="similarity-duplicate-decay" data-similarity-setting="distance_decay" type="number" min="0" max="1" step="0.05" value="0.50"></label>
             <label><span>External import weight</span><input id="similarity-duplicate-import-weight" data-similarity-setting="external_import_weight" type="number" min="0" max="1" step="0.05" value="0.20"></label>
           </div>
@@ -451,7 +451,7 @@
             <label><span>Number of clusters (k)</span><input id="similarity-cluster-k" type="number" min="1" step="1" value="3"></label>
           </div>
           <div class="similarity-controls similarity-shared-controls">
-            <label><span>Context depth</span><input id="similarity-cluster-depth" data-similarity-setting="context_depth" type="number" min="0" max="5" step="1" value="1"></label>
+            <label><span>Context depth</span><input id="similarity-cluster-depth" data-similarity-setting="context_depth" type="number" min="0" step="1" value="1"></label>
             <label><span>Distance decay</span><input id="similarity-cluster-decay" data-similarity-setting="distance_decay" type="number" min="0" max="1" step="0.05" value="0.50"></label>
             <label><span>External import weight</span><input id="similarity-cluster-import-weight" data-similarity-setting="external_import_weight" type="number" min="0" max="1" step="0.05" value="0.20"></label>
           </div>

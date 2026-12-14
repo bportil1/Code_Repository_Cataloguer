@@ -36,7 +36,7 @@ class DuplicateCandidate:
         return payload
 
 
-def _shared_factors(graph: FunctionGraph, left_id: str, right_id: str, limit: int) -> tuple[SharedFactor, ...]:
+def _shared_factors(graph: FunctionGraph, left_id: str, right_id: str, limit: int | None) -> tuple[SharedFactor, ...]:
     left = graph.nodes[left_id].descriptor_counts()
     right = graph.nodes[right_id].descriptor_counts()
     left_norm = sqrt(sum(value * value for value in left.values()))
@@ -104,17 +104,17 @@ def find_duplicate_candidates(
     config: SimilarityConfig | None = None,
     *,
     threshold: float = 0.65,
-    limit: int = 50,
-    factor_limit: int = 12,
+    limit: int | None = None,
+    factor_limit: int | None = None,
     scores: Callable[[str, str], tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     config = config or SimilarityConfig()
     config.validate()
     if not 0.0 <= threshold <= 1.0:
         raise ValueError("threshold must be between 0 and 1")
-    if limit < 1:
+    if limit is not None and limit < 1:
         raise ValueError("limit must be at least 1")
-    if factor_limit < 1:
+    if factor_limit is not None and factor_limit < 1:
         raise ValueError("factor_limit must be at least 1")
 
     candidates: list[DuplicateCandidate] = []

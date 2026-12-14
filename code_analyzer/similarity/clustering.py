@@ -81,13 +81,15 @@ def cluster_common_factors(
     graph: FunctionGraph,
     result: SimilarityClusterResult,
     *,
-    limit: int = 25,
+    limit: int | None = None,
 ) -> dict[int, list[dict[str, object]]]:
     """Rank descriptor factors that are prevalent and distinctive per cluster.
 
     Each function contributes at most one presence count per factor so large
     functions cannot dominate the explanation through repeated tokens.
     """
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be positive")
     all_ids = [point.function_id for point in result.points]
     repository_size = len(all_ids)
     presence = {
@@ -139,7 +141,7 @@ def cluster_common_factors(
             ),
             reverse=True,
         )
-        output[cluster_id] = rows[: max(1, int(limit))]
+        output[cluster_id] = rows[:limit]
     return output
 
 def cluster_similarity_matrix(

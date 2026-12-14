@@ -22,7 +22,7 @@ from .parser import ParseConfig
 from .reconnaissance import DEFAULT_MAX_BYTES
 from .tokens import SourceSpan, Token, TokenKind
 
-SYMBOL_SCHEMA = "cps.atlas.symbol-candidates@1"
+SYMBOL_SCHEMA = "code-analyzer.atlas.symbol-candidates@1"
 _SYMBOL_KINDS = frozenset({"variable", "resource", "procedure", "test", "label"})
 _TRIVIA = frozenset({TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT})
 
@@ -319,7 +319,7 @@ def index_file(
     path: Path, *, symbol_config: SymbolConfig | None = None,
     extraction_config: ExtractionConfig | None = None,
     parse_config: ParseConfig | None = None, lexer_config: LexerConfig | None = None,
-    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_bytes: int | None = DEFAULT_MAX_BYTES,
 ) -> SymbolIndexResult:
     return index_symbols(
         extract_file(path, extraction_config=extraction_config, parse_config=parse_config,

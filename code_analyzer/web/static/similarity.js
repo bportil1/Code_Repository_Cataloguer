@@ -514,7 +514,6 @@
         body: JSON.stringify({
           threshold: Number(document.getElementById("similarity-duplicate-threshold").value),
           limit: Number(document.getElementById("similarity-duplicate-limit").value),
-          factor_limit: 12,
           ...similarityConfigFor("similarity-duplicate-panel"),
         }),
       });

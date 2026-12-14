@@ -7,7 +7,7 @@ Code Analyzer software integration and documentation · External research-softwa
 
 Code Analyzer (distributed from the **Code Repository Cataloguer** repository) is a local Python application for understanding source repositories. Its standalone browser brings together structural maps, definitions and dependencies, function-level similarity, duplicate candidates, and a limited, read-only ATLAS source inspection view. The analysis engine can also be used without the browser through the `code_analyzer.CodeAnalyzer` Python API.
 
-The Python AST catalog and the ATLAS structural provider are **separate analysis pathways**. The ATLAS provider is based on a CPS Analysis Lab parser snapshot; its output is unverified structural evidence, not a validated implementation of hardware semantics or IEEE 716 compliance.
+The Python AST catalog and the ATLAS structural provider are **separate analysis pathways**. The ATLAS provider is based on a prior standalone ATLAS analysis project parser snapshot; its output is unverified structural evidence, not a validated implementation of hardware semantics or IEEE 716 compliance.
 
 ## At a glance
 
@@ -18,7 +18,7 @@ The Python AST catalog and the ATLAS structural provider are **separate analysis
 | Dependencies and definitions | Python import relationships, import-usage context, and searchable definitions |
 | Similarity | Pairwise function comparisons, full or windowed matrices, nearest neighbors, and CSV export |
 | Duplication and clustering | Candidate duplicate pairs, repository-level duplication metrics, K-means groups and PCA visualization |
-| ATLAS · CPS | Read-only `.as`, `.atl`, and `.atlas` inventory and structural inspection, with diagnostics and source spans |
+| ATLAS | Read-only `.as`, `.atl`, and `.atlas` inventory and structural inspection, with diagnostics and source spans |
 | Controlled source change | Preview/apply/undo for eligible top-level Python function moves, with change safeguards |
 | Python API and report | Reusable `CodeAnalyzer` interface and an HTML catalog-report command |
 | Optional PAH integration | Independently launched module processes and repository-context handoff when supported by the host |
@@ -64,7 +64,7 @@ The legacy `python codebase_catalog.py ...` command remains supported.
 2. Start at **Repository Map** to explore the source tree. Choose Structure, Calls, Imports, Similarity or Duplication, and inspect a symbol in the right-hand panel.
 3. Use **Dependencies** and **Definitions** to locate imports, symbol identities and source relationships.
 4. Use **Similarity** for comparisons, complete-matrix export, duplicate candidates, and function clusters.
-5. Use **ATLAS · CPS** for supported ATLAS source files. This is read-only and does **not** turn ATLAS files into Python similarity or refactoring inputs.
+5. Use **ATLAS** for supported ATLAS source files. This is read-only and does **not** turn ATLAS files into Python similarity or refactoring inputs.
 
 See [USER_MANUAL.md](USER_MANUAL.md) for workflow instructions, data interpretation, exported artifacts, safety constraints and troubleshooting.
 
@@ -96,7 +96,7 @@ runtime policy immediately before each external operation.
 ## Scope and interpretation
 
 - Python relationship and similarity views are derived from static analysis. They are **not** proofs of runtime behavior or program equivalence.
-- ATLAS results are structural **candidates** from an integrated CPS Analysis Lab parser snapshot. Semantic validation and similarity are **not** advertised ATLAS provider capabilities.
+- ATLAS results are structural **candidates** from an integrated prior standalone ATLAS analysis project parser snapshot. Semantic validation and similarity are **not** advertised ATLAS provider capabilities.
 - Analyzed repositories may acquire disposable `.codebase_catalog/` indexes, similarity caches, and transaction/backup records. Do not treat them as source or push them into unrelated repositories.
 - Safe function moves can modify source files; always review the preview and maintain a separate version-controlled backup.
 - The core interface does **not** include a general-purpose IDE, debugger, terminal, or arbitrary source editor.
@@ -109,4 +109,4 @@ runtime policy immediately before each external operation.
 
 ## Attribution and antecedents
 
-**Documentation author: Bryan Portillo.** Code Analyzer's integrated application and research-software work are presented here with attribution to Bryan Portillo. Its ATLAS parser engine is a copied snapshot of the **CPS Analysis Lab** implementation and should not be represented as independently originated by this repository. The Python language AST facilities, dependencies and other referenced work retain their separate origins. These statements describe the documented implementation; they are not independent proof of historical contribution or ownership.
+**Documentation author: Bryan Portillo.** Code Analyzer's integrated application and research-software work are presented here with attribution to Bryan Portillo. Its ATLAS parser engine is a copied snapshot of the **prior standalone ATLAS analysis project** implementation and should not be represented as independently originated by this repository. The Python language AST facilities, dependencies and other referenced work retain their separate origins. These statements describe the documented implementation; they are not independent proof of historical contribution or ownership.

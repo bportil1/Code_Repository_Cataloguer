@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 from typing import Any
 
-TOKEN_SCHEMA = "cps.atlas.token-stream@1"
+TOKEN_SCHEMA = "code-analyzer.atlas.token-stream@1"
 
 
 class TokenKind(str, Enum):

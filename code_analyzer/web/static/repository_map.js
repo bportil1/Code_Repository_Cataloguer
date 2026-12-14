@@ -129,14 +129,14 @@
     return result;
   }
 
-  function functionsInScope(nodeId, limit = 28) {
+  function functionsInScope(nodeId, limit = Infinity) {
     const current = item(nodeId);
     if (!current) return [];
     if (functionTypes.has(current.node_type)) return [current];
     return descendants(nodeId, value => functionTypes.has(value.node_type), limit);
   }
 
-  function modulesInScope(nodeId, limit = 24) {
+  function modulesInScope(nodeId, limit = Infinity) {
     const current = item(nodeId);
     if (!current) return [];
     if (current.node_type === "module") return [current];
@@ -185,7 +185,7 @@
     if (!focus) return graph([], [], focusId);
 
     if (focus.node_type === "project" || focus.node_type === "directory") {
-      const modules = modulesInScope(focusId, 22);
+      const modules = modulesInScope(focusId);
       const edges = modules.map(module => ({
         source_id: focusId,
         target_id: module.id,
@@ -204,7 +204,7 @@
     if (focus.node_type === "file") context = containingModule(focusId) || focus;
     if (functionTypes.has(focus.node_type)) context = containingModule(focusId) || focus;
 
-    const functions = functionsInScope(context.id, 26);
+    const functions = functionsInScope(context.id);
     if (functions.length) {
       const ids = [context.id, ...functions];
       const edges = functions.map(fn => ({
@@ -215,7 +215,7 @@
       return graph(ids, edges, focusId, null, "Functions and methods contained by the selected module or class context.");
     }
 
-    const children = (context.children || []).map(childId => item(childId)).filter(Boolean).slice(0, 24);
+    const children = (context.children || []).map(childId => item(childId)).filter(Boolean);
     return graph(
       [context.id, ...children],
       children.map(child => ({ source_id: context.id, target_id: child.id, relationship_type: "contains" })),
@@ -329,7 +329,7 @@
       );
     }
 
-    const scopeFunctions = new Set(functionsInScope(focusId, 26).map(value => value.id));
+    const scopeFunctions = new Set(functionsInScope(focusId).map(value => value.id));
     const edges = relationships.filter(edge =>
       edge.relationship_type === "uses_import" && scopeFunctions.has(edge.source_id)
     );
@@ -337,7 +337,7 @@
     edges.forEach(edge => ids.add(edge.target_id));
 
     if (!edges.length) {
-      const moduleIds = new Set(modulesInScope(focusId, 20).map(value => value.id));
+      const moduleIds = new Set(modulesInScope(focusId).map(value => value.id));
       const moduleEdges = relationships.filter(edge =>
         edge.relationship_type === "imports" && moduleIds.has(edge.source_id)
       );
@@ -378,7 +378,6 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           function_id: focusId,
-          limit: duplication ? 12 : 8,
           threshold,
           ...config,
         }),
