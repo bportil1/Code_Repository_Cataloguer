@@ -40,18 +40,21 @@ async function harness(inventory = null){
   const elements=new Map();const element=id=>{if(!elements.has(id))elements.set(id,new Element("div",doc));return elements.get(id);};
   const el=id=>element('atlas-'+id);const requests=[],mounts=[],loads=[],verifications=[];
   const frames=new Map();let frameId=0;
-  const window={listeners:{},location:{origin:'http://127.0.0.1'},addEventListener(k,f){this.listeners[k]=f;},removeEventListener(k,f){if(this.listeners[k]===f)delete this.listeners[k];},requestAnimationFrame(f){frames.set(++frameId,f);return frameId;},cancelAnimationFrame(id){frames.delete(id);},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
+  const downloads=[], revoked=[];
+  const window={listeners:{},setTimeout(fn){fn();},location:{origin:'http://127.0.0.1'},addEventListener(k,f){this.listeners[k]=f;},removeEventListener(k,f){if(this.listeners[k]===f)delete this.listeners[k];},requestAnimationFrame(f){frames.set(++frameId,f);return frameId;},cancelAnimationFrame(id){frames.delete(id);},CodeAnalyzerSharedGraph:{load(){const next=deferred();loads.push(next);return next.promise;}}};
   const api={mountInteractiveGraphWorkbench(host,view,options){const m={host,view,options,selections:[],viewer:{select(kind,id,opts){m.selections.push({kind,id,opts});},overview(){m.selections.push({kind:"overview"});}},destroyed:false,destroy(){this.destroyed=true;}};mounts.push(m);host.appendChild(new Element());return m;}};
   const fetch=async(url,opts)=>{if(inventory && url.includes("/files?"))return response(inventory(url));if(url.startsWith('/api/atlas/files?'))return response({paths:['a.as','b.as'],total:2,offset:0,repository:'repo',has_more:false});if(url.startsWith('/api/python-syntax/files?'))return response({paths:['a.py','b.py'],total:2,offset:0,repository:'repo',has_more:false});const d=deferred();const body=JSON.parse(opts.body);if(url.endsWith('/verify-source')){verifications.push({url,...body,...d});return d.promise;}requests.push({url,...body,...d});return d.promise;};
-  const doc={defaultView:window,fullscreenEnabled:false,getElementById:element,createElement(n){return new Element(n,this);},createElementNS(_ns,n){return new Element(n,this);},addEventListener(){},removeEventListener(){}};
-  vm.runInNewContext(source,{document:doc,window,fetch,URLSearchParams});
+  const doc={defaultView:window,fullscreenEnabled:false,getElementById:element,createElement(n){const el=new Element(n,this);if(n==='a')el.click=()=>downloads.push({href:el.href,filename:el.download});return el;},createElementNS(_ns,n){return new Element(n,this);},addEventListener(){},removeEventListener(){}};
+  doc.body=new Element("body",doc);
+  const URL={createObjectURL(){return "blob:local-export";},revokeObjectURL(url){revoked.push(url);}};
+  vm.runInNewContext(source,{document:doc,window,fetch,URLSearchParams,URL});
   await flush();
   const select=i=>el('file-list').children[i].fire('click');
   const run=async()=>{el('analyze').fire('click');await flush();};
   const complete=async(i,file,data=fixture(file))=>{requests[i].resolve(response(data));await flush();};
   const verified=async(i, data=null)=>{const v=verifications[i];v.resolve(response(data || {relative_path:v.path,source_sha256:v.source_sha256}));await flush();};
   const flushFrames=()=>{let rounds=0;while(frames.size){assert.ok(++rounds<10000);const pending=[...frames];frames.clear();pending.forEach(([,f])=>f());}};
-  return {el,window,api,requests,mounts,loads,verifications,verified,select,run,complete,flushFrames,frames};
+  return {el,window,api,requests,mounts,loads,verifications,verified,select,run,complete,flushFrames,frames,downloads,revoked};
 }
 test('mounts full graph with original evidence and clears old graph on source selection',async()=>{
   const h=await harness();h.select(0);await h.run();await h.complete(0,'a.as');h.loads[0].resolve(h.api);await flush();
@@ -966,4 +969,33 @@ test('audit rejects mismatched snapshot identities and historical status without
   h.el('audit-historical').checked=true;h.el('audit-historical').fire('change');h.el('audit-run').fire('click');await flush();
   assert.equal(h.requests[4].allow_historical,true);h.requests[4].resolve(response(payload));await flush();
   assert.match(h.el('audit-status').textContent,/Historical or partial/);
+});
+
+test('structured export requests exact persisted snapshot and rejects historical or mismatched replies',async()=>{
+  const group=systemFixture('atlas'), id=group.analysis_snapshot.snapshot_id;
+  group.source_index={state:'indexed',snapshot_id:id};
+  const h=await harness();await loadSystem(h,group);
+  assert.equal(h.el('export-run').disabled,false);
+  const zipped=(snapshot,state,blob=async()=>({type:'application/zip'}))=>({ok:true,headers:{get:key=>({
+    'X-Code-Analysis-Snapshot':snapshot,'X-Code-Analysis-State':state,'Content-Type':'application/zip'})[key]},blob});
+  h.el('export-run').fire('click');await flush();
+  assert.equal(h.requests[2].url,'/api/source-scope/export');assert.equal(h.requests[2].revision,group.analysis_revision);
+  assert.equal(h.requests[2].snapshot_id,id);assert.equal(h.requests[2].allow_historical,false);
+  h.requests[2].resolve(zipped('wrong','current'));await flush();assert.match(h.el('export-status').textContent,/Mismatched/);
+  assert.equal(h.downloads.length,0);
+  h.el('export-run').fire('click');await flush();h.requests[3].resolve(zipped(id,'stale'));await flush();assert.equal(h.downloads.length,0);
+  h.el('export-historical').checked=true;h.el('export-historical').fire('change');h.el('export-run').fire('click');await flush();
+  assert.equal(h.requests[4].allow_historical,true);h.requests[4].resolve(zipped(id,'stale'));await flush();
+  assert.equal(h.downloads.length,1);assert.equal(h.downloads[0].filename,`code-analysis-${id}.zip`);
+  assert.deepEqual(h.revoked,['blob:local-export']);assert.match(h.el('export-status').textContent,/stale evidence/);
+  h.el('export-run').fire('click');await flush();const body=deferred();h.requests[5].resolve(zipped(id,'current',()=>body.promise));await flush();
+  h.el('scope-mode').value='single';h.el('scope-mode').fire('change');await flush();body.resolve({});await flush();
+  assert.equal(h.downloads.length,1);assert.equal(h.el('export-panel').hidden,true);assert.equal(h.el('export-run').disabled,true);
+});
+
+test('structured export disabled without a persisted snapshot',async()=>{
+  const group=systemFixture('python');group.source_index={state:'failed',error:'disk unavailable'};
+  const h=await harness();await loadSystem(h,group);assert.equal(h.el('export-run').disabled,true);
+  assert.match(h.el('export-status').textContent,/requires a persisted snapshot/);
+  h.el('export-run').fire('click');await flush();assert.equal(h.requests.length,2);
 });

@@ -137,6 +137,11 @@ class CodeAnalyzer:
         """Verify the retained snapshot against its complete indexed evidence."""
         return self._source_index().audit_group_snapshot(revision, **options)
 
+    def export_analysis_snapshot(self, revision: str, destination, **options) -> dict:
+        """Write a verified portable ZIP to a caller-owned binary stream."""
+        from .structured_export import export_group
+        return export_group(self._source_index(), revision, destination, **options)
+
     def group_index_status(self, revision: str) -> dict:
         return self._source_index().group_status(revision)
 

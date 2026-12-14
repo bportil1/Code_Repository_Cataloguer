@@ -275,3 +275,40 @@ For defensible results: retain input revisions, record similarity configuration,
 ---
 
 **Document authored by Bryan Portillo.** This guide describes the Code Analyzer application, its Code Repository Cataloguer distribution, and its integration with a prior standalone ATLAS engine-derived ATLAS parser. The latter remains an acknowledged antecedent. Other software and scientific methods retain their respective origins.
+
+### Structured analytical export (GS-22)
+
+After analyzing a reviewed source group, select **Download structured analysis ZIP**
+under **Structured analytical export**. Export is local and requires a persisted,
+consistent snapshot. Historical or partial exports require the explicit checkbox;
+source freshness is checked sequentially, not atomically. The archive contains
+private source text, literal values and evidence, so do not publish it by accident.
+
+The `code-analyzer.structured-export@1` package is independent of ML_Lab:
+
+| Entry | Content |
+| --- | --- |
+| `manifest.json` | Revision, snapshot and repository identity; coverage; index verification; SHA-256 of each other entry's uncompressed bytes; entry sizes and table row counts |
+| `snapshot.json` | Complete original sealed group analysis, including source text, provider-native ASTs, source spans, configuration, control flow, graph views and evidence |
+| `source_manifest.json`, `sources.jsonl` | Reviewed scope and one source identity/status record per member |
+| `graph_nodes.jsonl`, `graph_edges.jsonl` | One record per node/edge per lens, including original graph record and evidence mapping; join on `(lens,id)` |
+| `relationships.jsonl`, `relationship_targets.jsonl`, `relationship_facets.jsonl` | Normalized semantic evidence and all target/facet occurrences; join by relationship identity |
+| `diagnostics.jsonl` | Retained provider diagnostics with source identity, fingerprint and ordinal |
+| `metrics.json`, `graph_metrics.csv` | Audited aggregate counts by lens and other classifications |
+| `file_metrics.csv` | One row per reviewed file, with file-local graph counts and relationship/diagnostic counts; join on `source_id` |
+
+All text is UTF-8. JSON Lines records have one JSON object per line. CSV has a
+header; blank numeric cells indicate unavailable or unmodeled evidence, not zero.
+The file-level metrics count file-local views (no aggregate file roots or
+cross-file graph edges); group metrics count the complete combined views.
+Candidate relations and partial control-flow models retain their original status.
+No displayed page, search or filter limits the archive. Use `manifest.json` for
+entry hashes and counts and `snapshot.json` for authoritative complete evidence.
+
+For local programmatic use, call `CodeAnalyzer(root).export_analysis_snapshot(
+revision, binary_stream, snapshot_id=snapshot_id)`. The caller owns the output
+stream and must discard incomplete output if writing fails. The web endpoint
+`POST /api/source-scope/export` accepts `revision`, `snapshot_id`, and optional
+`allow_historical` (boolean), and returns an attachment; it accepts no output
+filesystem path. It uses an anonymous temporary local file and never uploads
+source or artifacts to another service.

@@ -89,6 +89,56 @@
   const groupPanel = byId("atlas-group-results");
   const groupStatus = byId("atlas-group-status");
   const groupFiles = byId("atlas-group-files");
+  const exportPanel = byId("atlas-export-panel");
+  const exportRun = byId("atlas-export-run");
+  const exportHistorical = byId("atlas-export-historical");
+  const exportStatus = byId("atlas-export-status");
+  let exportSerial = 0;
+  function resetExport() {
+    ++exportSerial;
+    if (exportPanel) exportPanel.hidden = !groupResult?.analysis_snapshot;
+    if (exportHistorical) exportHistorical.checked = false;
+    if (exportRun) exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    if (exportStatus) exportStatus.textContent = groupResult?.analysis_snapshot && groupResult.source_index?.state !== "indexed"
+      ? "Export requires a persisted snapshot. Reanalyze the group after resolving the index failure." : "";
+  }
+  exportHistorical?.addEventListener("change", () => {
+    ++exportSerial;
+    exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    exportStatus.textContent = "";
+  });
+  exportRun?.addEventListener("click", async () => {
+    const group = groupResult;
+    if (!group?.analysis_snapshot || group.source_index?.state !== "indexed" || exportRun.disabled) return;
+    const serial = ++exportSerial, historical = exportHistorical.checked === true;
+    const active = () => groupResult === group && serial === exportSerial;
+    const snapshotId = group.analysis_snapshot.snapshot_id;
+    exportRun.disabled = true;
+    exportStatus.textContent = "Verifying retained snapshot and preparing complete local archive…";
+    try {
+      const response = await fetch("/api/source-scope/export", {method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({revision:group.analysis_revision,snapshot_id:snapshotId,allow_historical:historical})});
+      if (!active()) return;
+      if (!response.ok) throw new Error((await response.json()).error || "Export failed");
+      const state = response.headers.get("X-Code-Analysis-State");
+      if (response.headers.get("X-Code-Analysis-Snapshot") !== snapshotId ||
+          !["current","stale","partial"].includes(state) || (state !== "current" && !historical) ||
+          !response.headers.get("Content-Type")?.startsWith("application/zip")) {
+        throw new Error("Mismatched export response");
+      }
+      const blob = await response.blob();
+      if (!active()) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url; anchor.download = `code-analysis-${snapshotId}.zip`;
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 0); }
+      exportStatus.textContent = `Download requested · ${state} evidence · ${snapshotId}. Archive includes retained source text.`;
+    } catch (error) {
+      if (active()) exportStatus.textContent = `Export failed: ${error.message}`;
+    } finally { if (active()) exportRun.disabled = false; }
+  });
   const groupCandidates = byId("atlas-group-candidates");
   const groupCandidateEvidence = byId("atlas-group-candidate-evidence");
   groupCandidates?.addEventListener("toggle", () => {
@@ -580,6 +630,7 @@
       clearAnalysis();
     }
     groupResult = null;
+    resetExport();
     clearAudit();
     auditPanel.hidden = true;
     audit("historical").checked = false;
@@ -700,6 +751,7 @@
         throw new Error("Mismatched analysis snapshot identity");
       }
       groupResult = result;
+      resetExport();
       auditPanel.hidden = !seal;
       clearAudit();
       relationshipOffset = 0;

@@ -545,9 +545,6 @@ def audit_group_snapshot(index, revision, *, snapshot_id, allow_historical=False
     All comparisons share a SQLite read transaction. Live-source freshness is
     checked sequentially by the snapshot loader, not a filesystem lock.
     """
-    from collections import Counter
-    from itertools import chain
-
     revision = _revision(revision)
     _revision(snapshot_id)
     if type(allow_historical) is not bool:
@@ -560,92 +557,103 @@ def audit_group_snapshot(index, revision, *, snapshot_id, allow_historical=False
         raise ValueError('Invalid graph selection')
     with index._read() as conn:
         loaded = _load_snapshot(index, conn, revision, allow_historical=allow_historical)
-        group = loaded['group']
-        if loaded['analysis_snapshot']['snapshot_id'] != snapshot_id:
-            raise SourceIndexError('Requested snapshot identity differs from retained revision')
-        files = group['files']
-        records = group['relationship_evidence']['records']
-        by_source = {row['source_id']: _records(row) for row in files}
-        cross = group.get('cross_file_candidates')
-        outcomes = {} if cross is None else {
-            (r['reference']['source_id'], r['reference']['local_id']): r for r in cross['references']}
-        graphs = [(lens, entry['graph_view'], {e['id']: e for e in entry['evidence']})
-                  for lens, entry in group['graphs'].items()]
-        checked = {}
+        return _audit_loaded_snapshot(index, conn, loaded, snapshot_id=snapshot_id,
+                                      selection=selection, diagnostic_limit=diagnostic_limit,
+                                      diagnostic_offset=diagnostic_offset)
 
-        def compare(table, expected):
-            # Compare actual full rows, not just counts or IDs. A table at a
-            # time keeps the extra working set bounded by the largest table.
-            remaining = Counter(expected)
-            total = sum(remaining.values())
-            for actual in conn.execute(f'SELECT * FROM {table} WHERE revision=?', (revision,)):
-                key = tuple(actual)
-                if remaining[key] <= 0:
-                    raise SourceIndexError(f'Snapshot/index mismatch: {table} contains unexpected or changed evidence')
-                remaining[key] -= 1
-                if not remaining[key]:
-                    del remaining[key]
-            if remaining:
-                raise SourceIndexError(f'Snapshot/index mismatch: {table} is missing evidence')
-            checked[table] = total
 
-        compare('provider_files', ((revision, row['source_id'], row['path'], row['language'], row['provider_id'],
-                row.get('source_sha256'), row['status'], row.get('error'), _json(by_source[row['source_id']][4]),
-                _json(by_source[row['source_id']][5])) for row in files))
-        compare('provider_nodes', chain.from_iterable(_graph_node_rows(revision, lens, view, evidence, by_source, outcomes)
-                for lens, view, evidence in graphs))
-        compare('provider_edges', chain.from_iterable(_graph_edge_rows(revision, lens, view, evidence, by_source)
-                for lens, view, evidence in graphs))
-        compare('provider_relationships', ((revision, r['id'], r['source']['source_id'], r['source']['lens'],
-                r['source']['graph_node_id'], r['kind'], r['status'], _json(r)) for r in records))
-        compare('provider_relationship_targets', ((revision, r['id'], i, ep['source_id'], ep['lens'], ep['graph_node_id'])
-                for r in records for i, ep in enumerate(r['targets'])))
-        compare('provider_relationship_facets', ((revision, r['id'], facet) for r in records for facet in set(r['facets'])))
-        # The file-pair overview is derived rather than independently indexed.
-        # Reconstruct it to ensure its links match the verified detailed lens.
-        from .group_graph_presentation import system_graph_view
-        if group['system_graph'] != system_graph_view(files, group['graphs'], revision,
-                                                     complete=group['complete'], candidates=cross):
-            raise SourceIndexError('Snapshot system graph differs from detailed evidence')
-        metadata = _get_revision(index, conn, revision)
-        configuration = {'dialect': group.get('dialect'), 'relationship_traversal_index': 1,
-                         'relationship_evidence': {k: v for k, v in group['relationship_evidence'].items() if k != 'records'}}
-        if cross is not None:
-            configuration.update(cross_file_policy=cross['policy'], cross_file_summary=cross['summary'],
-                                 cross_file_coverage=cross['coverage'])
-        if json.loads(metadata['configuration_json']) != configuration:
-            raise SourceIndexError('Snapshot/index mismatch: revision configuration')
-        metrics = {'files': dict(Counter(row['status'] for row in files)), 'graphs': {},
-                   'relationships': dict(Counter(r['kind'] for r in records)), 'relationship_count': len(records)}
-        for lens, entry in [('system', group['system_graph']), *group['graphs'].items()]:
-            view = entry['graph_view']
-            metrics['graphs'][lens] = {'nodes': len(view['nodes']), 'edges': len(view['edges']),
-                                      'node_kinds': dict(Counter(n['kind'] for n in view['nodes'])),
-                                      'edge_kinds': dict(Counter(e['kind'] for e in view['edges']))}
-        diagnostics = []
-        for row in files:
-            for ordinal, detail in enumerate(by_source[row['source_id']][5]):
-                diagnostics.append({'source_id': row['source_id'], 'path': row['path'], 'source_sha256': row.get('source_sha256'),
-                    'file_status': row['status'], 'ordinal': ordinal, 'diagnostic': detail})
-        metrics['diagnostics'] = {'total': len(diagnostics), 'severity': dict(Counter(d['diagnostic'].get('severity', 'unknown') for d in diagnostics))}
-        selected = None
-        if selection is not None:
-            lens, kind, ident = selection['lens'], selection['kind'], selection['id']
-            entry = group['system_graph'] if lens == 'system' else group['graphs'].get(lens)
-            if entry is None:
-                raise ValueError('Unknown snapshot graph lens')
-            record = next((r for r in entry['graph_view'][kind + 's'] if r['id'] == ident), None)
-            mapping = next((r for r in entry['evidence'] if r['id'] == ident), None)
-            if record is None or mapping is None:
-                raise ValueError('Selection is absent from snapshot graph')
-            indexed = None
-            if lens != 'system':
-                indexed = _unpack(conn.execute(f'SELECT * FROM provider_{kind}s WHERE revision=? AND lens=? AND id=?',
-                                               (revision, lens, ident)).fetchone())
-            selected = {**selection, 'record': record, 'mapping': mapping, 'indexed_record': indexed,
-                        'index_basis': 'derived_file_overview' if lens == 'system' else 'exact_index_record'}
-        return {'schema': 'code-analyzer.snapshot-consistency@1', 'analysis_revision': revision,
-                'snapshot_id': snapshot_id, 'status': loaded['status'], 'index_consistent': True,
-                'checked_rows': checked, 'metrics': metrics, 'selection': selected,
-                'diagnostics': {'total': len(diagnostics), 'limit': diagnostic_limit, 'offset': diagnostic_offset,
-                                'items': diagnostics[diagnostic_offset:diagnostic_offset + diagnostic_limit]}}
+def _audit_loaded_snapshot(index, conn, loaded, *, snapshot_id, selection=None,
+                           diagnostic_limit=100, diagnostic_offset=0):
+    """Shared audit of an already verified snapshot in the same read transaction."""
+    from collections import Counter
+    from itertools import chain
+    revision = loaded['analysis_snapshot']['analysis_revision']
+    group = loaded['group']
+    if loaded['analysis_snapshot']['snapshot_id'] != snapshot_id:
+        raise SourceIndexError('Requested snapshot identity differs from retained revision')
+    files = group['files']
+    records = group['relationship_evidence']['records']
+    by_source = {row['source_id']: _records(row) for row in files}
+    cross = group.get('cross_file_candidates')
+    outcomes = {} if cross is None else {
+        (r['reference']['source_id'], r['reference']['local_id']): r for r in cross['references']}
+    graphs = [(lens, entry['graph_view'], {e['id']: e for e in entry['evidence']})
+              for lens, entry in group['graphs'].items()]
+    checked = {}
+
+    def compare(table, expected):
+        # Compare actual full rows, not just counts or IDs. A table at a
+        # time keeps the extra working set bounded by the largest table.
+        remaining = Counter(expected)
+        total = sum(remaining.values())
+        for actual in conn.execute(f'SELECT * FROM {table} WHERE revision=?', (revision,)):
+            key = tuple(actual)
+            if remaining[key] <= 0:
+                raise SourceIndexError(f'Snapshot/index mismatch: {table} contains unexpected or changed evidence')
+            remaining[key] -= 1
+            if not remaining[key]:
+                del remaining[key]
+        if remaining:
+            raise SourceIndexError(f'Snapshot/index mismatch: {table} is missing evidence')
+        checked[table] = total
+
+    compare('provider_files', ((revision, row['source_id'], row['path'], row['language'], row['provider_id'],
+            row.get('source_sha256'), row['status'], row.get('error'), _json(by_source[row['source_id']][4]),
+            _json(by_source[row['source_id']][5])) for row in files))
+    compare('provider_nodes', chain.from_iterable(_graph_node_rows(revision, lens, view, evidence, by_source, outcomes)
+            for lens, view, evidence in graphs))
+    compare('provider_edges', chain.from_iterable(_graph_edge_rows(revision, lens, view, evidence, by_source)
+            for lens, view, evidence in graphs))
+    compare('provider_relationships', ((revision, r['id'], r['source']['source_id'], r['source']['lens'],
+            r['source']['graph_node_id'], r['kind'], r['status'], _json(r)) for r in records))
+    compare('provider_relationship_targets', ((revision, r['id'], i, ep['source_id'], ep['lens'], ep['graph_node_id'])
+            for r in records for i, ep in enumerate(r['targets'])))
+    compare('provider_relationship_facets', ((revision, r['id'], facet) for r in records for facet in set(r['facets'])))
+    # The file-pair overview is derived rather than independently indexed.
+    # Reconstruct it to ensure its links match the verified detailed lens.
+    from .group_graph_presentation import system_graph_view
+    if group['system_graph'] != system_graph_view(files, group['graphs'], revision,
+                                                 complete=group['complete'], candidates=cross):
+        raise SourceIndexError('Snapshot system graph differs from detailed evidence')
+    metadata = _get_revision(index, conn, revision)
+    configuration = {'dialect': group.get('dialect'), 'relationship_traversal_index': 1,
+                     'relationship_evidence': {k: v for k, v in group['relationship_evidence'].items() if k != 'records'}}
+    if cross is not None:
+        configuration.update(cross_file_policy=cross['policy'], cross_file_summary=cross['summary'],
+                             cross_file_coverage=cross['coverage'])
+    if json.loads(metadata['configuration_json']) != configuration:
+        raise SourceIndexError('Snapshot/index mismatch: revision configuration')
+    metrics = {'files': dict(Counter(row['status'] for row in files)), 'graphs': {},
+               'relationships': dict(Counter(r['kind'] for r in records)), 'relationship_count': len(records)}
+    for lens, entry in [('system', group['system_graph']), *group['graphs'].items()]:
+        view = entry['graph_view']
+        metrics['graphs'][lens] = {'nodes': len(view['nodes']), 'edges': len(view['edges']),
+                                  'node_kinds': dict(Counter(n['kind'] for n in view['nodes'])),
+                                  'edge_kinds': dict(Counter(e['kind'] for e in view['edges']))}
+    diagnostics = []
+    for row in files:
+        for ordinal, detail in enumerate(by_source[row['source_id']][5]):
+            diagnostics.append({'source_id': row['source_id'], 'path': row['path'], 'source_sha256': row.get('source_sha256'),
+                'file_status': row['status'], 'ordinal': ordinal, 'diagnostic': detail})
+    metrics['diagnostics'] = {'total': len(diagnostics), 'severity': dict(Counter(d['diagnostic'].get('severity', 'unknown') for d in diagnostics))}
+    selected = None
+    if selection is not None:
+        lens, kind, ident = selection['lens'], selection['kind'], selection['id']
+        entry = group['system_graph'] if lens == 'system' else group['graphs'].get(lens)
+        if entry is None:
+            raise ValueError('Unknown snapshot graph lens')
+        record = next((r for r in entry['graph_view'][kind + 's'] if r['id'] == ident), None)
+        mapping = next((r for r in entry['evidence'] if r['id'] == ident), None)
+        if record is None or mapping is None:
+            raise ValueError('Selection is absent from snapshot graph')
+        indexed = None
+        if lens != 'system':
+            indexed = _unpack(conn.execute(f'SELECT * FROM provider_{kind}s WHERE revision=? AND lens=? AND id=?',
+                                           (revision, lens, ident)).fetchone())
+        selected = {**selection, 'record': record, 'mapping': mapping, 'indexed_record': indexed,
+                    'index_basis': 'derived_file_overview' if lens == 'system' else 'exact_index_record'}
+    return {'schema': 'code-analyzer.snapshot-consistency@1', 'analysis_revision': revision,
+            'snapshot_id': snapshot_id, 'status': loaded['status'], 'index_consistent': True,
+            'checked_rows': checked, 'metrics': metrics, 'selection': selected,
+            'diagnostics': {'total': len(diagnostics), 'limit': diagnostic_limit, 'offset': diagnostic_offset,
+                            'items': diagnostics[diagnostic_offset:diagnostic_offset + diagnostic_limit]}}

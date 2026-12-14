@@ -58,3 +58,34 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
             return jsonify({'error': str(exc)}), 409
         except (ValueError, OSError, TypeError, OverflowError) as exc:
             return jsonify({'error': str(exc)}), 400
+
+    @app.post('/api/source-scope/export')
+    def export_scope():
+        from tempfile import TemporaryFile
+        from code_analyzer.structured_export import export_group
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) - {'revision', 'snapshot_id', 'allow_historical'}:
+            return jsonify({'error': 'Expected revision, snapshot identity and optional historical flag'}), 400
+        output = None
+        try:
+            # An anonymous temporary file avoids repository writes and allows
+            # the response to stream the finished archive from local storage.
+            output = TemporaryFile(mode='w+b')
+            manifest = export_group(index(analyzer.project_root), destination=output, **data)
+            output.seek(0)
+            from flask import send_file
+            response = send_file(output, mimetype='application/zip', as_attachment=True,
+                download_name=f"code-analysis-{manifest['snapshot_id']}.zip", max_age=0)
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['X-Code-Analysis-Snapshot'] = manifest['snapshot_id']
+            response.headers['X-Code-Analysis-State'] = manifest['status']['state']
+            response.call_on_close(output.close)
+            output = None  # response owns the stream
+            return response
+        except SourceIndexError as exc:
+            return jsonify({'error': str(exc)}), 409
+        except (ValueError, OSError, TypeError, OverflowError, RecursionError) as exc:
+            return jsonify({'error': str(exc)}), 400
+        finally:
+            if output is not None:
+                output.close()

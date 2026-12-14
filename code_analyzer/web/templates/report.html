@@ -254,6 +254,13 @@
           <section id="atlas-group-results" hidden aria-label="Group analysis results">
             <h4>Group analysis</h4>
             <p id="atlas-group-status" role="status" class="muted"></p>
+            <section id="atlas-export-panel" hidden aria-label="Structured analytical export">
+              <h5>Structured analytical export</h5>
+              <p class="muted">Download the complete verified snapshot, graph and relationship tables, diagnostics and numeric CSV metrics as a local ZIP. The archive includes private source text and must not be shared unintentionally.</p>
+              <label><input id="atlas-export-historical" type="checkbox"> Explicitly allow historical or partial evidence</label>
+              <button id="atlas-export-run" type="button" disabled>Download structured analysis ZIP</button>
+              <p id="atlas-export-status" role="status" class="muted"></p>
+            </section>
             <details id="atlas-snapshot-audit" hidden>
               <summary>Snapshot, index and diagnostic consistency</summary>
               <p class="muted">Verify the retained snapshot against its indexed evidence, including the selected group graph record. Counts describe retained analysis, not runtime execution. Verification is read-only and is not an atomic filesystem snapshot.</p>
