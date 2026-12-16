@@ -169,9 +169,22 @@ and exposes source-linked program/module boundary head candidates (§4.1).
 Generic BEGIN/END pairing is disabled for this profile. Use the Coverage panel
 for its reference, limitations and boundary observations.
 
-This is not a complete lexer or standards-conforming grammar. Fixed fields,
-flag/comment conventions, formal productions, boundary pairing, declarations,
-control flow and semantic validation remain unimplemented for this profile.
+The partial standard lexer (profile revision 2) recognizes fixed-position flag
+and number fields (including abbreviated step numbers and blank fields),
+column-one B/C commentary ending at `$`, E flags, apostrophe-delimited fields,
+C-prefixed character literals, B/O/X digital numbers and decimal magnitudes
+(§15.1–15.4 and §18.5.4.1–3). Commentary is preserved as trivia rather than
+executable statements. Malformed headers, invalid digital digits, unsupported
+source characters and incomplete quoted/comment fields produce diagnostics.
+A column-one B or C at a statement boundary is a commentary flag; unnumbered
+executable statements need their blank fixed fields. Generic dialects are
+not affected.
+
+This is not a complete lexer or standards-conforming grammar. Contextual
+label/string character rules, special escapes, operator/keyword matching,
+statement-number inheritance, separate entry flags, boundary pairing, formal
+productions, declarations, control flow and semantic validation remain to be
+implemented or verified. Signs and ambiguous hyphens remain separate tokens.
 Only the `strict` advanced setting is accepted; keep the symbol selector at
 explicit rules only. Select a generic convention for custom rules. An unknown
 profile or conflicting override is rejected rather than silently substituted.

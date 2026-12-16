@@ -30,7 +30,7 @@ _DEFAULT_HEADS = (
     ("configuration", "SETUP"),
 )
 _KINDS = frozenset(kind for kind, _ in _DEFAULT_HEADS) | frozenset(("sequence",))
-_TRIVIA = frozenset((TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT))
+_TRIVIA = frozenset((TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT, TokenKind.FLAG))
 # Only familiar unit *spellings* are collected; dimensionality is not verified.
 _UNIT_SPELLINGS = frozenset({
     "V", "MV", "KV", "VOLT", "VOLTS", "A", "MA", "UA", "AMP", "AMPS",

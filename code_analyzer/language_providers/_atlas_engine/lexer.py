@@ -26,7 +26,7 @@ _NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _TWO_CHAR_OPS = frozenset({"<=", ">=", "==", "!=", "<>", ":=", "->", "=>", "**", "&&", "||", "::", "..", "+=", "-=", "*=", "/="})
 _OPERATORS = frozenset("+-*/=<>!&|^~%")
 _PUNCTUATION = frozenset(".,:;()[]{}$#@?\\")
-_TRIVIA = frozenset({TokenKind.NEWLINE, TokenKind.WHITESPACE, TokenKind.COMMENT})
+_TRIVIA = frozenset({TokenKind.NEWLINE, TokenKind.WHITESPACE, TokenKind.COMMENT, TokenKind.FLAG})
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,15 @@ class LexerConfig:
     block_comments: tuple[tuple[str, str], ...] = ()
     doubled_quote_escape: bool = True
     backslash_quote_escape: bool = False
+    standard_profile: str | None = None
 
     def __post_init__(self) -> None:
+        if self.standard_profile is not None:
+            if self.standard_profile != "ieee-716-1989":
+                raise ValueError("Unknown lexical standard profile")
+            if (self.line_comments or self.block_comments or self.doubled_quote_escape
+                    or self.backslash_quote_escape):
+                raise ValueError("Standard lexical profile cannot use generic comment or quote rules")
         if not isinstance(self.doubled_quote_escape, bool) or not isinstance(self.backslash_quote_escape, bool):
             raise ValueError("quote escape settings must be booleans")
         for value in self.line_comments:
@@ -192,7 +199,12 @@ def lex_source(
     include_trivia: bool = True,
 ) -> LexResult:
     """Lex in-memory text without I/O, execution, or ATLAS grammar assumptions."""
-    lexer = _Scanner(source, config or LexerConfig())
+    options = config or LexerConfig()
+    if options.standard_profile == "ieee-716-1989":
+        from .lexer_716_1989 import Standard1989Scanner
+        lexer = Standard1989Scanner(source, options)
+    else:
+        lexer = _Scanner(source, options)
     lexer.scan()
     tokens = tuple(lexer.tokens if include_trivia else (t for t in lexer.tokens if t.kind not in _TRIVIA))
     return LexResult(source_name, len(source), tokens, tuple(lexer.diagnostics))

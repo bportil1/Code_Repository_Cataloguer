@@ -24,6 +24,7 @@ class TokenKind(str, Enum):
     NEWLINE = "newline"
     COMMENT = "comment"
     UNKNOWN = "unknown"
+    FLAG = "flag"  # fixed-field entry flag, retained as structural trivia
     EOF = "eof"
 
 

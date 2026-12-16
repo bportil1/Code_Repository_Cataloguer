@@ -14,7 +14,7 @@ from .ast import GroupNode, ParseDiagnostic, ParseResult, TokenNode
 from .tokens import SourceSpan, Token, TokenKind
 
 from ..contracts import SYNTAX_TREE_SCHEMA
-_TRIVIA = {TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT}
+_TRIVIA = {TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT, TokenKind.FLAG}
 
 
 @dataclass(frozen=True)

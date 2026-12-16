@@ -49,7 +49,7 @@ def build_atlas_control_flow(artifact, config, *, source_revision):
 
     def tokens(sid):
         # TokenNode.to_dict uses the token's kind (identifier, whitespace, etc.).
-        items = [e for e in statements[sid]['elements'] if e['kind'] not in ('whitespace', 'newline', 'comment')]
+        items = [e for e in statements[sid]['elements'] if e['kind'] not in ('whitespace', 'newline', 'comment', 'flag')]
         if statements[sid]['numeric_prefix_candidate'] is not None and items and items[0]['kind'] == 'number':
             items = items[1:]
         return items

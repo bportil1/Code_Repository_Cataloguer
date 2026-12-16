@@ -18,7 +18,7 @@ from .lexer import LexerConfig, lex_file, lex_source
 from .reconnaissance import DEFAULT_MAX_BYTES
 from .tokens import LexResult, SourceSpan, Token, TokenKind
 
-_TRIVIA = frozenset((TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT))
+_TRIVIA = frozenset((TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT, TokenKind.FLAG))
 _OPEN = {"(": ")", "[": "]", "{": "}"}
 _CLOSE = frozenset(_OPEN.values())
 
@@ -48,6 +48,8 @@ class ParseConfig:
 
     def validate_lexer(self, lexer: LexerConfig) -> None:
         """Reject a terminator that the selected lexer consumes as a comment."""
+        if lexer.standard_profile == "ieee-716-1989" and self.terminators != ("$",):
+            raise ValueError("IEEE 716-1989 requires dollar termination")
         starts = (*lexer.line_comments, *(start for start, _ in lexer.block_comments))
         for terminator in self.terminators:
             if any(terminator.startswith(start) for start in starts):

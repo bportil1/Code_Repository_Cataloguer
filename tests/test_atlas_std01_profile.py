@@ -37,7 +37,7 @@ def test_standard_profile_source_evidence_roundtrip():
 
 
 def test_module_heads_and_no_quoted_group_or_unterminated_false_matches():
-    text = "BEGIN, ATLAS MODULE 'D'$\nTERMINATE, ATLAS MODULE 'D'$\nAPPLY 'BEGIN, ATLAS PROGRAM'$\n(BEGIN, ATLAS PROGRAM)$\nBEGIN ATLAS MODULE$\nBEGIN, ATLAS MODULE"
+    text = " 100000 BEGIN, ATLAS MODULE 'D'$\n 100001 TERMINATE, ATLAS MODULE 'D'$\n        APPLY 'BEGIN, ATLAS PROGRAM'$\n        (BEGIN, ATLAS PROGRAM)$\n        BEGIN ATLAS MODULE$\n        BEGIN, ATLAS MODULE"
     data = analyze_source(text, config=analysis_config_from_dialect(PROFILE)).to_dict()
     assert [x['role'] for x in data['standard_boundary_observations']] == ['module_open', 'module_close']
 

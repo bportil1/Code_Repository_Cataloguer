@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from types import MappingProxyType
 
 from .ast import TokenNode
+from .lexer import LexerConfig
 from .tokens import TokenKind, SourceSpan
 
 IEEE_716_1989 = "ieee-716-1989"
@@ -22,6 +23,9 @@ class StandardProfile:
     revision: int
     terminators: tuple[str, ...]
 
+    def lexer_config(self):
+        return LexerConfig(doubled_quote_escape=False, standard_profile=self.profile_id)
+
     def metadata(self):
         return {"id": self.profile_id, "reference": self.reference,
                 "profile_revision": self.revision,
@@ -29,21 +33,23 @@ class StandardProfile:
                 "precedence_reference": "§2.2",
                 "precedence": ["formal syntax", "rules and descriptions",
                                "syntax diagrams", "notes and examples"],
-                "limitations": ["Generic lexer and statement envelopes; fixed fields, flag/comment conventions and formal productions not yet implemented",
-                                "Boundary recognition is evidence only, not a validated program or module grammar",
+                "limitations": ["Partial standard lexer; fixed-field layout, commentary and basic literals supported; contextual lexical constraints and formal statement productions pending",
+                                "Malformed headers are retained for recovery with diagnostics; no grammar conformance is asserted. Boundary recognition is evidence only, not a validated program or module grammar",
                                 "Semantic analysis and hardware behavior are not verified"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 1, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 2, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
 # and reviewed introductory/structural pages. This is NOT a production inventory.
 _1989_INVENTORY = (
-    ("statement_boundaries", "3.2, 15, 18.4–18.5", "partial_terminator_only"),
+    ("statement_boundaries", "3.2, 15, 18.4–18.5", "partial_fixed_fields_and_terminator"),
     ("program_identity", "3.1, 4.1, 18.3", "partial_boundary_candidates_only"),
-    ("comments_and_literals", "3.2.1, 15, 18.5", "pending_lexical_review"),
+    ("comments_and_literals", "3.2.1, 15, 18.5", "partial_commentary_and_literal_tokens"),
+    ("fixed_fields_and_flags", "15.3, 18.5.4.3", "partial_lexical_layout"),
+    ("numeric_and_character_literals", "15.2, 15.10, 18.5.4.1–18.5.4.2", "partial_lexical_forms"),
     ("declarations", "6.3, 15.6, 18.4", "pending"),
     ("procedures_and_groups", "6.7, 18.3–18.4", "pending"),
     ("stimulus_and_signals", "6.6, 11, 16–17", "pending"),
@@ -67,7 +73,7 @@ def standard_inventory(profile_id: str):
         for family, sections, status in _1989_INVENTORY]
 
 
-_TRIVIA = {TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT}
+_TRIVIA = {TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT, TokenKind.FLAG}
 _BOUNDARIES = {
     ("BEGIN", ",", "ATLAS", "PROGRAM"): ("program_open", "4.1.1"),
     ("TERMINATE", ",", "ATLAS", "PROGRAM"): ("program_close", "4.1.2"),
@@ -77,12 +83,11 @@ _BOUNDARIES = {
 
 
 def boundary_observations(parsed, profile_id: str):
-    """Recognize a limited set of §4 heads in generic token envelopes.
+    """Recognize a limited set of §4 heads in recoverable token envelopes.
 
     Only top-level tokens with a numeric prefix (or no prefix) are inspected.
     This deliberately does not validate fixed fields, names, pairing, comments,
-    placement or the remainder of a production. Unsupported flags may prevent
-    recognition. No generic BEGIN/END pairing or other dialect is substituted.
+    placement or the remainder of a production. No generic BEGIN/END pairing or other dialect is substituted.
     """
     if profile_id != IEEE_716_1989:
         raise ValueError("No boundary recognizer for selected standard profile")

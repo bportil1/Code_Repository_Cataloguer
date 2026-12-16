@@ -42,19 +42,24 @@ class AnalysisConfig:
     def __post_init__(self) -> None:
         self.parser.validate_lexer(self.lexer)
         validate_block_rules(self.block_rules)
+        if self.standard_profile is None and self.lexer.standard_profile is not None:
+            raise ValueError("Standard lexer requires matching analysis profile")
         if self.standard_profile is not None:
             profile = STANDARD_PROFILES.get(self.standard_profile)
             if profile is None:
                 raise ValueError("Unknown ATLAS standard profile")
-            if (self.parser.terminators != profile.terminators or self.lexer != LexerConfig()
+            if (self.parser.terminators != profile.terminators or self.lexer != profile.lexer_config()
                     or self.block_rules or self.symbols != SymbolConfig()
                     or self.control_flow is not None or self.extraction != ExtractionConfig()):
                 raise ValueError("Standard profile cannot be combined with generic rule overrides")
 
     def lexical_configuration(self) -> dict[str, Any]:
         """Effective rules shared by analysis and corpus validation artifacts."""
+        lexical = asdict(self.lexer)
+        if self.lexer.standard_profile is None:
+            lexical.pop("standard_profile")  # preserve generic artifact contract
         return {"parser": {"terminators": list(self.parser.terminators), "strict": self.parser.strict},
-                "lexer": _json_safe(asdict(self.lexer)),
+                "lexer": _json_safe(lexical),
                 **({"standard_profile": STANDARD_PROFILES[self.standard_profile].metadata()}
                    if self.standard_profile is not None else {})}
 
