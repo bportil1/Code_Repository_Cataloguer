@@ -104,7 +104,7 @@ def validate_source(
     parsed = analysis.parsed
     extracted = analysis.indexed.extraction
     hierarchy = analysis.hierarchy
-    structural_diagnostics = (*analysis.indexed.diagnostics, *hierarchy.diagnostics)
+    structural_diagnostics = (*analysis.indexed.diagnostics, *hierarchy.diagnostics, *analysis.standard_grammar()[1])
     operations = {op.statement_id: op.family for op in extracted.candidates}
     statements: list[dict[str, Any]] = []
     for i, stmt in enumerate(parsed.statements, 1):

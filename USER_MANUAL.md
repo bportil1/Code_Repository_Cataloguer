@@ -169,7 +169,7 @@ and exposes source-linked program/module boundary head candidates (§4.1).
 Generic BEGIN/END pairing is disabled for this profile. Use the Coverage panel
 for its reference, limitations and boundary observations.
 
-The partial standard lexer (profile revision 2) recognizes fixed-position flag
+The partial standard lexer (profile revision 3) recognizes fixed-position flag
 and number fields (including abbreviated step numbers and blank fields),
 column-one B/C commentary ending at `$`, E flags, apostrophe-delimited fields,
 C-prefixed character literals, B/O/X digital numbers and decimal magnitudes
@@ -180,9 +180,11 @@ A column-one B or C at a statement boundary is a commentary flag; unnumbered
 executable statements need their blank fixed fields. Generic dialects are
 not affected.
 
+Profile revision 3 adds `standard_outer_grammar` to analysis and validation JSON and the browser Coverage panel. It checks program/module delimiter shape, required module names, matching closing names, nesting, duplicate module names and incomplete pairs (§4.1, §18.3.3, §18.4.4.1). Body statements retain their source-linked IDs but are not grammar-validated. Standalone modules and fragments are not required to contain a complete program. Generic graph views remain structural; the new artifact is not a control-flow graph.
+
 This is not a complete lexer or standards-conforming grammar. Contextual
 label/string character rules, special escapes, operator/keyword matching,
-statement-number inheritance, separate entry flags, boundary pairing, formal
+statement-number inheritance, separate entry flags, complete formal
 productions, declarations, control flow and semantic validation remain to be
 implemented or verified. Signs and ambiguous hyphens remain separate tokens.
 Only the `strict` advanced setting is accepted; keep the symbol selector at

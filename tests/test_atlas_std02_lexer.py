@@ -84,7 +84,7 @@ def test_profile_isolated_and_config_revision(tmp_path):
     generic = lex_source(source)
     assert not any(t.kind in {TokenKind.FLAG, TokenKind.COMMENT} for t in generic.tokens)
     assert 'standard_profile' not in AnalysisConfig().lexical_configuration()['lexer']
-    assert CONFIG.lexical_configuration()['standard_profile']['profile_revision'] == 2
+    assert CONFIG.lexical_configuration()['standard_profile']['profile_revision'] == 3
     with pytest.raises(ValueError):
         replace(CONFIG, lexer=LexerConfig())
     with pytest.raises(ValueError):

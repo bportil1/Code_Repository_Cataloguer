@@ -1335,6 +1335,11 @@
       if (configuration.standard_profile) {
         addLine(summary, "Standard target", configuration.standard_profile.reference);
         addLine(summary, "Standard boundary head candidates", artifact.standard_boundary_observations?.length ?? 0);
+        if (artifact.standard_outer_grammar) {
+          addLine(summary, "Outer grammar", "Partial; body productions pending");
+          addLine(summary, "Recognized program/module units", artifact.standard_outer_grammar.units.length);
+          addLine(summary, "Paired unit boundaries", artifact.standard_outer_grammar.units.filter(u => u.status === "paired_boundaries_body_pending").length);
+        }
       }
       addLine(summary, "Terminators", coverage.configured_terminators.join(" "));
       addLine(summary, "Terminated statements", `${coverage.terminated_statement_count} / ${coverage.statement_count}`);
@@ -1346,7 +1351,7 @@
         addLine(summary, "Unresolved references", artifact.summary.unresolved_reference_count);
         addLine(summary, "Ambiguous references", artifact.summary.ambiguous_reference_count);
       }
-      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations}, null, 2);
+      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar}, null, 2);
       coveragePanel.hidden = false;
     }
     if (artifact?.structural_ast && requestedLanguage === "atlas") {
@@ -1373,7 +1378,7 @@
       addLine(summary, "Control flow transfers", flow.edges.length);
       const flowDetail = {configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations};
       coverageDetail.textContent = JSON.stringify(requestedLanguage === "atlas"
-        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, control_flow:flowDetail}
+        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, control_flow:flowDetail}
         : {control_flow:flowDetail}, null, 2);
       coveragePanel.hidden = false;
     }

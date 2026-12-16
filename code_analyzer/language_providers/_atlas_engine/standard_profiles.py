@@ -34,19 +34,19 @@ class StandardProfile:
                 "precedence": ["formal syntax", "rules and descriptions",
                                "syntax diagrams", "notes and examples"],
                 "limitations": ["Partial standard lexer; fixed-field layout, commentary and basic literals supported; contextual lexical constraints and formal statement productions pending",
-                                "Malformed headers are retained for recovery with diagnostics; no grammar conformance is asserted. Boundary recognition is evidence only, not a validated program or module grammar",
+                                "Malformed headers are retained for recovery with diagnostics; no grammar conformance is asserted. Outer delimiter shape and pairing are checked; body productions and contextual name constraints remain pending",
                                 "Semantic analysis and hardware behavior are not verified"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 2, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 3, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
 # and reviewed introductory/structural pages. This is NOT a production inventory.
 _1989_INVENTORY = (
     ("statement_boundaries", "3.2, 15, 18.4–18.5", "partial_fixed_fields_and_terminator"),
-    ("program_identity", "3.1, 4.1, 18.3", "partial_boundary_candidates_only"),
+    ("program_identity", "3.1, 4.1, 18.3", "partial_outer_delimiter_shape_and_pairing"),
     ("comments_and_literals", "3.2.1, 15, 18.5", "partial_commentary_and_literal_tokens"),
     ("fixed_fields_and_flags", "15.3, 18.5.4.3", "partial_lexical_layout"),
     ("numeric_and_character_literals", "15.2, 15.10, 18.5.4.1–18.5.4.2", "partial_lexical_forms"),
