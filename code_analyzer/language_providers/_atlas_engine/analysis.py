@@ -28,6 +28,7 @@ from .symbols_716_1989 import inspect_declarations
 from .operations_716_1989 import inspect_operations
 from .syntax_716_1989 import project_standard_syntax
 from .transfers_716_1989 import inspect_transfers
+from .coverage_716_1989 import coverage_ledger
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -153,7 +154,7 @@ class AnalysisResult:
             symbols, symbol_diagnostics = inspect_declarations(self.parsed, outer, control)
             operations, operation_diagnostics = inspect_operations(self.parsed, control)
             transfers = inspect_transfers(self.parsed, control, symbols, (*self.parsed.diagnostics, *diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics))
-            return {"standard_transfer_evidence": transfers, "standard_boundary_observations": boundary_observations(
+            return {"standard_coverage_ledger": coverage_ledger(), "standard_transfer_evidence": transfers, "standard_boundary_observations": boundary_observations(
                         self.parsed, self.config.standard_profile),
                     "standard_outer_grammar": outer, "standard_control_grammar": control, "standard_symbol_evidence": symbols, "standard_operation_evidence": operations}, (*diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics)
         return {}, ()

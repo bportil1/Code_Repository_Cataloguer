@@ -456,3 +456,56 @@ are not verified call/return edges. Reviewed-scope coverage is not proof of a
 complete test program, INCLUDE relationships, module membership, valid preamble
 ordering, matching types or parameter signatures. No implicit cross-file name
 lookup or execution is supplied. Generic dialects retain their existing policy.
+
+### IEEE 716-1989 coverage and reviewed-source checks (profile revision 10)
+
+The Coverage panel includes `standard_coverage_ledger` in analysis and
+validation JSON. It maps implemented evidence, outstanding requirements,
+standard section references and authored regression test modules. This is a
+section-level implementation audit, not an exhaustive production inventory or a
+record of test execution. No row asserts complete grammar conformance. The
+existing generic modes do not emit this ledger.
+
+For local, independent reference checking, prepare a reviewed JSON manifest and
+run from the repository root:
+
+```bash
+python -m code_analyzer.language_providers._atlas_engine.reviewed_validation /path/to/reviewed/sources /path/to/manifest.json
+```
+
+The manifest schema is `code-analyzer.atlas.reviewed-corpus@1`, with `profile`
+set to `ieee-716-1989`, `profile_revision` set to `10`, and a nonempty `cases`
+array. Each case requires a normalized relative POSIX `path`, lowercase SHA-256
+of the reviewed file bytes (`sha256`, obtainable locally with `sha256sum`),
+`origin` (`authored_fixture` or `user_supplied_real_source`), `reference`
+(identifying independent expectations), optional `encoding` (default `auto`),
+and nonempty `checks`. Each check specifies a `path` array of validation JSON
+keys or nonnegative list indices, an exact JSON `expected` value, and a `basis`
+explaining the reference. For example, a three-statement reviewed fixture could
+include this check (not an expectation for arbitrary ATLAS source):
+
+```json
+{"path": ["summary", "statement_count"], "expected": 3, "basis": "Manual count of the three statements in the reviewed fixture"}
+```
+
+Checks can address per-file summary, diagnostics, statement records and standard
+structural, symbol, operation and transfer evidence. The checker reads each
+selected source once, verifies its hash and reports missing results, mismatches,
+encoding uncertainty and stale or missing sources. It rejects traversal and
+symlink source paths. Run against a stable, locally controlled directory;
+concurrent hostile filesystem mutation is not a supported environment. Reports
+can contain private identifiers and expected/actual values. Keep them local.
+Exit status zero means only that the explicitly declared expectations matched;
+nonzero means mismatches, blocked cases or invalid input. Neither source
+provenance nor independently authored expectations can be authenticated by the
+checker. Unlisted sources, unasserted productions and group-level semantic
+relationships remain outside its validation scope.
+
+**Real-source acceptance remains pending.** Request representative ATLAS sources,
+confirmed dialect and vendor extensions, independently established expected
+parse/diagnostic results, symbol/control-flow and cross-file relationship
+references, and valid/invalid examples from the user. Do not generate reference
+expectations by running the parser under test. Review coverage of each grammar
+production and validate cross-file group artifacts separately before claiming
+conformance. The included regression fixtures are authored tests, not real-source
+acceptance evidence. No source execution or external communication is involved.
