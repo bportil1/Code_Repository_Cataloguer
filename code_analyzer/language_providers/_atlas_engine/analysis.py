@@ -23,6 +23,7 @@ from .reconnaissance import DEFAULT_MAX_BYTES
 from .semantics import SymbolConfig, SymbolIndexResult, index_symbols
 from .standard_profiles import STANDARD_PROFILES, standard_inventory, boundary_observations, IEEE_716_1989
 from .grammar_716_1989 import inspect_outer_grammar
+from .control_716_1989 import inspect_control_grammar
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -136,17 +137,22 @@ class AnalysisResult:
         return (standard_inventory(self.config.standard_profile)
                 if self.config.standard_profile else grammar_register())
 
-    def standard_grammar(self):
+    def standard_details(self):
+        """Produce both partial grammar artifacts and their diagnostics once per export."""
         if self.config.standard_profile == IEEE_716_1989:
-            return inspect_outer_grammar(self.parsed)
-        return None, ()
+            outer, diagnostics = inspect_outer_grammar(self.parsed)
+            control, control_diagnostics = inspect_control_grammar(self.parsed, outer)
+            return {"standard_boundary_observations": boundary_observations(
+                        self.parsed, self.config.standard_profile),
+                    "standard_outer_grammar": outer, "standard_control_grammar": control}, (*diagnostics, *control_diagnostics)
+        return {}, ()
+
+    def standard_grammar(self):
+        evidence, diagnostics = self.standard_details()
+        return evidence.get("standard_outer_grammar"), diagnostics
 
     def standard_evidence(self):
-        if self.config.standard_profile is None:
-            return {}
-        return {"standard_boundary_observations": boundary_observations(
-            self.parsed, self.config.standard_profile),
-                "standard_outer_grammar": self.standard_grammar()[0]}
+        return self.standard_details()[0]
 
     def to_dict(self) -> dict[str, Any]:
         """Versioned, deterministic local artifact; may contain PRIVATE source text."""
@@ -154,7 +160,8 @@ class AnalysisResult:
         extraction = self.indexed.extraction
         source = parsed.to_source()
         hierarchy = self.hierarchy
-        diagnostics = (*self.indexed.diagnostics, *hierarchy.diagnostics, *self.standard_grammar()[1])
+        standard_evidence, standard_diagnostics = self.standard_details()
+        diagnostics = (*self.indexed.diagnostics, *hierarchy.diagnostics, *standard_diagnostics)
         kinds: dict[str, int] = {}
         for candidate in extraction.candidates:
             kinds[candidate.family] = kinds.get(candidate.family, 0) + 1
@@ -188,7 +195,7 @@ class AnalysisResult:
             },
             "coverage": structural_coverage(parsed, extraction.candidates),
             "grammar_register": self.grammar_inventory(),
-            **self.standard_evidence(),
+            **standard_evidence,
             "statements": [
                 {"id": f"stmt-{i:06d}", **statement.to_dict()}
                 for i, statement in enumerate(parsed.statements, 1)

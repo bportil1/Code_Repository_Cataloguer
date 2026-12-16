@@ -169,7 +169,7 @@ and exposes source-linked program/module boundary head candidates (§4.1).
 Generic BEGIN/END pairing is disabled for this profile. Use the Coverage panel
 for its reference, limitations and boundary observations.
 
-The partial standard lexer (profile revision 3) recognizes fixed-position flag
+The partial standard lexer (introduced before profile revision 4) recognizes fixed-position flag
 and number fields (including abbreviated step numbers and blank fields),
 column-one B/C commentary ending at `$`, E flags, apostrophe-delimited fields,
 C-prefixed character literals, B/O/X digital numbers and decimal magnitudes
@@ -181,6 +181,8 @@ executable statements need their blank fixed fields. Generic dialects are
 not affected.
 
 Profile revision 3 adds `standard_outer_grammar` to analysis and validation JSON and the browser Coverage panel. It checks program/module delimiter shape, required module names, matching closing names, nesting, duplicate module names and incomplete pairs (§4.1, §18.3.3, §18.4.4.1). Body statements retain their source-linked IDs but are not grammar-validated. Standalone modules and fragments are not required to contain a complete program. Generic graph views remain structural; the new artifact is not a control-flow graph.
+
+Profile revision 4 adds `standard_control_grammar` to analysis and validation JSON and the Coverage panel. It pairs source-linked `DEFINE, 'label', PROCEDURE` / `END, 'label'` envelopes (including GLOBAL and EXTERNAL forms), `IF, …, THEN` / `ELSE` / `END, IF`, `WHILE, …, THEN` / `END, WHILE`, and `FOR, …, THEN` / `END, FOR` (§6.7, §10.1–10.3, §18.3.3, §18.4.4.5). Flat block records identify their containing unit, parent block, branch and boundary statement IDs. Diagnostics cover mismatched endings, duplicate/misplaced ELSE, empty control segments, missing endings, mismatched procedure labels and nonempty external procedure bodies. LEAVE records identify enclosing structure candidates; explicit STEP targets remain unresolved. Only envelope shape is checked; nonempty body statements are not necessarily valid procedural statements. Parameter contents, expression syntax, contextual label/message restrictions, procedure placement within the preamble, step resolution and timing/digital structures remain incomplete. The standard profile still does not emit a verified control-flow graph or claim conformance. Generic dialects are unchanged.
 
 This is not a complete lexer or standards-conforming grammar. Contextual
 label/string character rules, special escapes, operator/keyword matching,
