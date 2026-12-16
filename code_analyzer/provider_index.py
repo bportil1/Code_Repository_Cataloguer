@@ -116,6 +116,10 @@ def _records(row):
                for entry in artifact.get(collection, [])}
     edges = {e['id']: e for e in graph.get('edges', [])}
     scopes = {scope['id']: scope for scope in artifact.get('scopes', [])}
+    if artifact.get('configuration', {}).get('standard_profile', {}).get('profile_revision', 0) >= 9:
+        standard = artifact['standard_symbol_evidence']
+        details.update({s['id']: s for s in standard['symbols']})
+        scopes.update({s['id']: s for s in standard['scopes']})
     flow = artifact.get('control_flow', {})
     flow_nodes = {n['id']: n for n in flow.get('nodes', [])}
     flow_edges = {e['id']: e for e in flow.get('edges', [])}

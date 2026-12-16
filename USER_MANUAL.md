@@ -433,3 +433,26 @@ These dependencies appear as unverified, non-execution associations between
 source statements in the ATLAS candidates graph. Missing, ambiguous, malformed
 or unsupported transfers are retained as evidence rather than guessed links.
 No actual source or hardware execution occurs. Generic dialects are unchanged.
+
+### IEEE 716-1989 reviewed-group associations (profile revision 9)
+
+Select IEEE 716-1989 and review a multi-file source scope before running group
+analysis. The standard profile now enables explicit GLOBAL/EXTERNAL candidate
+matching by default; it does not use generic reference introducers. The ATLAS
+candidates graph and file-level system graph expose cross-file candidates, and
+Relationship Evidence includes standard declarations, source-local procedure
+and named-type candidates, and external/global candidates. Selecting an endpoint
+locates its declaration label in the original retained source. The group
+artifact records case-sensitive, space-insensitive significant label identities
+(§15.5), kind, scope, source revision and every eligible alternative. A local
+candidate suppresses remote fallback; suppressed alternatives and kind conflicts
+are retained in the detailed evidence. Failed/stale files do not contribute
+endpoints; incomplete coverage never establishes absence or uniqueness.
+
+GLOBAL/EXTERNAL procedure definitions are candidates under §6.7; PERFORM's
+source-local link to an explicit external procedure declaration is separate
+from the candidate association to a GLOBAL definition in another file. These
+are not verified call/return edges. Reviewed-scope coverage is not proof of a
+complete test program, INCLUDE relationships, module membership, valid preamble
+ordering, matching types or parameter signatures. No implicit cross-file name
+lookup or execution is supplied. Generic dialects retain their existing policy.

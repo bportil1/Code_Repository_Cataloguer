@@ -38,11 +38,12 @@ class StandardProfile:
                                 "Partial procedure and IF/WHILE/FOR envelope pairing; expression, parameter and step-target resolution pending",
                                 "Partial declaration envelopes and source-local scope evidence; type validation and full reference resolution pending",
                                 "Partial signal, timing and macro envelopes; payload grammar, timing body restrictions and hardware behavior remain unverified",
-                                "Partial grammar-informed syntax tree; full productions and semantic validation pending; partial candidate flow and local dependencies, unresolved step and call transfers"]}
+                                "Partial grammar-informed syntax tree; full productions and semantic validation pending; partial candidate flow and local dependencies, unresolved step and call transfers",
+                                "Reviewed-group explicit GLOBAL/EXTERNAL identity candidates; module inclusion, type and signature compatibility remain unverified"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 8, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 9, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)

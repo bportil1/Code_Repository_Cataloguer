@@ -298,10 +298,17 @@ def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig, hierarchy: Syn
 
     result = AnalysisResult(indexed, tuple(nodes), tuple(edges), config, hierarchy)
     if config.standard_profile == IEEE_716_1989:
-        dependencies = result.standard_details()[0]['standard_transfer_evidence']['dependencies']
+        standard = result.standard_details()[0]
+        source = parsed.to_source()
+        for symbol in standard['standard_symbol_evidence']['symbols']:
+            span = symbol['label_span']
+            label = source[span['start']['offset']:span['end']['offset']]
+            nodes.append(GraphNode(symbol['id'], 'symbol_candidate', symbol['statement_id'], label, span))
+            link(symbol['statement_id'], symbol['id'], 'standard_declaration_candidate', symbol['status'])
+        dependencies = standard['standard_transfer_evidence']['dependencies']
         edges.extend(GraphEdge(d['id'], d['source_statement_id'], d['target_statement_id'],
                                d['kind'], d['status']) for d in dependencies)
-        result = replace(result, edges=tuple(edges))
+        result = replace(result, nodes=tuple(nodes), edges=tuple(edges))
     known = {node.id for node in nodes}
     if len(known) != len(nodes) or any(edge.source not in known or edge.target not in known
                                      for edge in edges):

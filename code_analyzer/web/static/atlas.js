@@ -762,9 +762,11 @@
       const summary = cross?.summary;
       if (groupCandidates) groupCandidates.hidden = !summary;
       const crossStatus = summary
-        ? `Cross-file candidates (${cross.coverage} coverage): ${summary.unique_candidate} unique, ${summary.ambiguous} ambiguous, ` +
+        ? `Cross-file candidates (${cross.coverage} reviewed-scope coverage): ${summary.unique_candidate} unique, ${summary.ambiguous} ambiguous, ` +
           `${summary.unresolved} unresolved, ${summary.partial_candidates} partial matches, ${summary.partial_unresolved} partial unresolved; ` +
           `${summary.candidate_edge_count} candidate edges across ${summary.file_dependency_count} file pairs. ` +
+          (cross.policy === "ieee716_1989_explicit_external_candidates@1" ?
+            `IEEE GLOBAL/EXTERNAL identity candidates: ${summary.kind_mismatch} kind mismatches, ${summary.local_candidates_present} local matches, ${summary.ineligible} ineligible. Program membership, types and signatures not verified. ` : "") +
           "No verified dependency or execution claims. "
         : (language() === "atlas" ? "Cross-file candidates disabled; configure declaration and reference rules to enable them. " : "");
       groupStatus.textContent = `${analyzed} analyzed · ${failed} failed · ${stale} stale. ` +

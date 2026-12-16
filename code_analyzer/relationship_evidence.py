@@ -116,6 +116,27 @@ def build_relationship_evidence(files, *, revision, complete, cross_candidates=N
                 emit(kind, source, targets, status=status, basis=ref['recognition'], facets=facets,
                      detail={'reference': ref, 'cross_file_outcome': outcome,
                              'target_role': 'declaration_candidate', 'binding_resolved': False})
+            standard = artifact.get('standard_symbol_evidence')
+            if standard is not None and artifact['configuration']['standard_profile']['profile_revision'] >= 9:
+                graph_nodes = {n['id']: n for n in artifact['graph']['nodes']}
+                for symbol in standard['symbols']:
+                    sid = symbol['id']
+                    source = _endpoint(row, 'graph_view', graph_nodes[sid])
+                    emit('declaration', source, [], status=symbol['status'],
+                         basis='ieee_declaration_candidate', detail=symbol)
+                    outcome = cross.get((row['source_id'], sid))
+                    if outcome is not None:
+                        targets = [_endpoint(by_source[t['source_id']], 'graph_view', t, local_id=t['local_id'])
+                                   for t in outcome['targets']]
+                        emit('dependency', source, targets, status=outcome['status'],
+                             basis='ieee_explicit_external_global', detail=outcome,
+                             facets=['cross_file_dependency_candidate'] if targets else [])
+                for dep in artifact['standard_transfer_evidence']['dependencies']:
+                    source = _endpoint(row, 'graph_view', graph_nodes[dep['source_statement_id']])
+                    target = _endpoint(row, 'graph_view', graph_nodes[dep['target_symbol_id']])
+                    emit('call' if dep['kind']=='procedure_call_candidate' else 'dependency', source, [target],
+                         status=dep['status'], basis='ieee_source_local_candidate', detail=dep,
+                         qualifier=dep['id'])
         else:
             raise ValueError('Unsupported relationship evidence provider')
         if flow:
