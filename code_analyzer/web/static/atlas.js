@@ -1375,9 +1375,17 @@
     if (artifact?.structural_ast && requestedLanguage === "atlas") {
       const stats = artifact.structural_ast.summary;
       addLine(summary, "Detailed AST nodes", stats.node_count);
-      addLine(summary, "Paired block candidates", stats.complete_block_candidates);
-      addLine(summary, "Unclosed block candidates", stats.incomplete_block_candidates);
-      addLine(summary, "Unpaired closing statements", stats.unpaired_closing_statements);
+      if (stats.standard_envelope_count !== undefined) {
+        addLine(summary, "AST basis", "IEEE 716-1989 partial grammar envelopes; lexical payloads");
+        addLine(summary, "Standard envelopes", stats.standard_envelope_count);
+        for (const [status, count] of Object.entries(stats.standard_envelope_statuses)) {
+          addLine(summary, `Envelope: ${status}`, count);
+        }
+      } else {
+        addLine(summary, "Paired block candidates", stats.complete_block_candidates);
+        addLine(summary, "Unclosed block candidates", stats.incomplete_block_candidates);
+        addLine(summary, "Unpaired closing statements", stats.unpaired_closing_statements);
+      }
     }
     if (requestedLanguage === "python") {
       const tree = artifact.structural_ast;

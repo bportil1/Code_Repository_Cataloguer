@@ -385,3 +385,25 @@ productions, signal definitions, connection resolution, units, expressions,
 allowed body contents, timer/event binding, protocol semantics and equipment
 behavior are not validated. No hardware operations are executed. Generic
 profiles are unaffected.
+
+### IEEE 716-1989 grammar-informed syntax hierarchy (profile revision 7)
+
+For the explicit IEEE profile, Detailed AST now uses the same source-linked
+syntax-tree contract as the generic dialects but projects recognized program,
+module, procedure, IF, WHILE, FOR and DO envelopes from the partial standard
+grammar evidence. Statement IDs and their lexical token/group descendants are
+preserved. Statement records include applicable outer/control, declaration,
+operation and procedure-symbol evidence; THEN/ELSE membership is retained where
+recognized. Unknown or malformed payloads remain in the tree rather than being
+silently removed. Unclosed structures use the extent of their actual recovered
+members; no closing statement is invented. The Source sequence lens continues
+to show all statements in textual order. Select a graph node or table record
+to inspect its source span using the existing source synchronization controls.
+
+This is a partial grammar-informed AST, not complete IEEE grammar compliance.
+Expression, type, signal-field and other pending productions still have lexical
+representations. Branch membership is not an execution edge. Evidence records
+remain separate from graph containment, and the generic candidate graph and
+symbol artifacts are unchanged. The validation export reports the same tree
+summary without exporting the additional tree's raw token text. No control-flow
+or equipment behavior is certified.

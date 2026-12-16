@@ -103,8 +103,8 @@ def validate_source(
     analysis = analyze_source(source, source_name=source_name, config=config)
     parsed = analysis.parsed
     extracted = analysis.indexed.extraction
-    hierarchy = analysis.hierarchy
     standard_evidence, standard_diagnostics = analysis.standard_details()
+    hierarchy = analysis.hierarchy_for(standard_evidence)
     structural_diagnostics = (*analysis.indexed.diagnostics, *hierarchy.diagnostics, *standard_diagnostics)
     operations = {op.statement_id: op.family for op in extracted.candidates}
     statements: list[dict[str, Any]] = []

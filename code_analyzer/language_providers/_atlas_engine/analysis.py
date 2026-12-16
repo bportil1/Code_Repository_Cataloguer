@@ -26,6 +26,7 @@ from .grammar_716_1989 import inspect_outer_grammar
 from .control_716_1989 import inspect_control_grammar
 from .symbols_716_1989 import inspect_declarations
 from .operations_716_1989 import inspect_operations
+from .syntax_716_1989 import project_standard_syntax
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -108,7 +109,11 @@ class AnalysisResult:
 
     @property
     def hierarchy(self) -> SyntaxHierarchy:
-        return self.syntax_hierarchy if self.syntax_hierarchy is not None else build_hierarchy(self.parsed, self.config.block_rules)
+        return self.hierarchy_for(self.standard_details()[0])
+
+    def hierarchy_for(self, evidence):
+        lexical = self.syntax_hierarchy if self.syntax_hierarchy is not None else build_hierarchy(self.parsed, self.config.block_rules)
+        return project_standard_syntax(lexical, evidence) if self.config.standard_profile == IEEE_716_1989 else lexical
 
     @property
     def parsed(self):
@@ -163,8 +168,8 @@ class AnalysisResult:
         parsed = self.parsed
         extraction = self.indexed.extraction
         source = parsed.to_source()
-        hierarchy = self.hierarchy
         standard_evidence, standard_diagnostics = self.standard_details()
+        hierarchy = self.hierarchy_for(standard_evidence)
         diagnostics = (*self.indexed.diagnostics, *hierarchy.diagnostics, *standard_diagnostics)
         kinds: dict[str, int] = {}
         for candidate in extraction.candidates:

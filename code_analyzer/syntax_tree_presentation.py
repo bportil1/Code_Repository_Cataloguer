@@ -22,7 +22,9 @@ def syntax_tree_graph_view(tree: Mapping[str, Any], *, relative_path: str, sourc
     roots = []
     nodes = []
     edges = []
-    palette = {"block_candidate": ("#e9f6f2", "#4e9b87"),
+    palette = {"standard_unit": ("#dbeafe", "#3679ae"),
+               "standard_block": ("#e1f3e8", "#438568"),
+               "block_candidate": ("#e9f6f2", "#4e9b87"),
                "statement": ("#e9f4fc", "#578bb0"),
                "punctuation_group": ("#f0edfc", "#8c81bf"),
                "token": ("#fff7e8", "#ae7c28")}

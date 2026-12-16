@@ -37,11 +37,12 @@ class StandardProfile:
                                 "Malformed headers are retained for recovery with diagnostics; no grammar conformance is asserted. Outer delimiter shape and pairing are checked; body productions and contextual name constraints remain pending",
                                 "Partial procedure and IF/WHILE/FOR envelope pairing; expression, parameter and step-target resolution pending",
                                 "Partial declaration envelopes and source-local scope evidence; type validation and full reference resolution pending",
-                                "Partial signal, timing and macro envelopes; payload grammar, timing body restrictions and hardware behavior remain unverified"]}
+                                "Partial signal, timing and macro envelopes; payload grammar, timing body restrictions and hardware behavior remain unverified",
+                                "Partial grammar-informed syntax tree; full productions, control flow and semantic validation pending"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 6, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 7, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
