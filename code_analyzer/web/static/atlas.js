@@ -1352,6 +1352,10 @@
           addLine(summary, "Direct named-type references", evidence.references.length);
           addLine(summary, "External identity candidates", evidence.external_links.length);
         }
+        if (artifact.standard_transfer_evidence) {
+          addLine(summary, "Standard transfer candidates", artifact.standard_transfer_evidence.transfers.length);
+          addLine(summary, "Standard dependency candidates", artifact.standard_transfer_evidence.dependencies.length);
+        }
         if (artifact.standard_operation_evidence) {
           const evidence = artifact.standard_operation_evidence;
           addLine(summary, "Standard operations", "Partial envelopes; hardware and timing semantics unverified");
@@ -1369,7 +1373,7 @@
         addLine(summary, "Unresolved references", artifact.summary.unresolved_reference_count);
         addLine(summary, "Ambiguous references", artifact.summary.ambiguous_reference_count);
       }
-      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence}, null, 2);
+      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, standard_transfer_evidence:artifact.standard_transfer_evidence}, null, 2);
       coveragePanel.hidden = false;
     }
     if (artifact?.structural_ast && requestedLanguage === "atlas") {
@@ -1404,7 +1408,7 @@
       addLine(summary, "Control flow transfers", flow.edges.length);
       const flowDetail = {configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations};
       coverageDetail.textContent = JSON.stringify(requestedLanguage === "atlas"
-        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, control_flow:flowDetail}
+        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, standard_transfer_evidence:artifact.standard_transfer_evidence, control_flow:flowDetail}
         : {control_flow:flowDetail}, null, 2);
       coveragePanel.hidden = false;
     }

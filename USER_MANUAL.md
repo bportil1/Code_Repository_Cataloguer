@@ -407,3 +407,29 @@ remain separate from graph containment, and the generic candidate graph and
 symbol artifacts are unchanged. The validation export reports the same tree
 summary without exporting the additional tree's raw token text. No control-flow
 or equipment behavior is certified.
+
+### IEEE 716-1989 candidate control flow and dependencies (profile revision 8)
+
+The IEEE profile supplies a partial Control flow view without requiring generic
+control-flow configuration. The existing graph contract binds it to the same
+source revision and syntax anchors as Detailed AST. Program and nonexternal
+procedure regions are separate. Recognized IF/ELSE, WHILE and FOR envelopes
+provide candidate branches, loop repetition and completion; bare LEAVE uses
+recognized enclosing targets when modeled, and FINISH has a distinct terminal
+candidate (not a procedure return). The model does not evaluate expressions or
+prove reachability. Unsupported/malformed regions and statements stop at
+unresolved nodes; unmodeled descendants remain accessible in Detailed AST.
+Fragment entry, alternate entries, GO TO branch flags and inherited step
+numbers, explicit LEAVE STEP, inter-region call/return execution, macro effects
+and DO timing bodies remain unmodeled. Only selected normal-completion edges
+are supplied for recognized operation envelopes; no hardware semantics apply.
+
+Coverage includes `standard_transfer_evidence`, also present in the validation
+artifact. PERFORM label candidates use source-local declaration identity and
+require a preceding, uniquely identified procedure definition; parameter
+compatibility, full scope rules and external bindings are not certified.
+Direct named-type and GLOBAL/EXTERNAL identity candidates are also represented.
+These dependencies appear as unverified, non-execution associations between
+source statements in the ATLAS candidates graph. Missing, ambiguous, malformed
+or unsupported transfers are retained as evidence rather than guessed links.
+No actual source or hardware execution occurs. Generic dialects are unchanged.

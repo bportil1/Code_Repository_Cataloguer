@@ -38,11 +38,11 @@ class StandardProfile:
                                 "Partial procedure and IF/WHILE/FOR envelope pairing; expression, parameter and step-target resolution pending",
                                 "Partial declaration envelopes and source-local scope evidence; type validation and full reference resolution pending",
                                 "Partial signal, timing and macro envelopes; payload grammar, timing body restrictions and hardware behavior remain unverified",
-                                "Partial grammar-informed syntax tree; full productions, control flow and semantic validation pending"]}
+                                "Partial grammar-informed syntax tree; full productions and semantic validation pending; partial candidate flow and local dependencies, unresolved step and call transfers"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 7, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 8, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
@@ -60,7 +60,7 @@ _1989_INVENTORY = (
     ("limits_and_evaluation", "8, 14", "pending"),
     ("equipment_resources", "6.8, 11, 14", "pending"),
     ("connection_and_setup", "11, 14.18–14.19", "pending"),
-    ("control_flow", "10, 12.8, 18.3–18.4", "partial_if_while_for_envelopes_not_cfg"),
+    ("control_flow", "10, 12.8, 18.3–18.4", "partial_standard_candidate_cfg_and_transfer_evidence"),
     ("timing", "12, 18.4.4.7", "partial_timer_and_do_envelopes"),
     ("macro_statements", "13, 18.4.4.8", "partial_exchange_and_update_envelopes"),
     ("vendor_extensions", "2.3.1", "pending_dialect_evidence"),

@@ -34,7 +34,12 @@ def atlas_syntax_response(relative, root, config):
                                     "source_sha256": snapshot["source_sha256"],
                                     "encoding": encoding, "text": text}}
 
-    if config is not None and config.control_flow is not None:
+    if snapshot['provider_artifact'].get('standard_transfer_evidence') is not None:
+        from .language_providers.atlas_standard_flow import build_standard_flow
+        from .control_flow import attach_control_flow
+        flow = build_standard_flow(snapshot['provider_artifact'], source_revision=views['ast_graph_view']['source_revision'])
+        response = attach_control_flow(response, flow)
+    elif config is not None and config.control_flow is not None:
         from .language_providers.atlas_control_flow import build_atlas_control_flow
         from .control_flow import attach_control_flow
         flow = build_atlas_control_flow(snapshot['provider_artifact'], config.control_flow,

@@ -7,7 +7,7 @@ hardware connectivity, causal relations, or validated IEEE 716 semantics.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,7 @@ from .control_716_1989 import inspect_control_grammar
 from .symbols_716_1989 import inspect_declarations
 from .operations_716_1989 import inspect_operations
 from .syntax_716_1989 import project_standard_syntax
+from .transfers_716_1989 import inspect_transfers
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -151,7 +152,8 @@ class AnalysisResult:
             control, control_diagnostics = inspect_control_grammar(self.parsed, outer)
             symbols, symbol_diagnostics = inspect_declarations(self.parsed, outer, control)
             operations, operation_diagnostics = inspect_operations(self.parsed, control)
-            return {"standard_boundary_observations": boundary_observations(
+            transfers = inspect_transfers(self.parsed, control, symbols, (*self.parsed.diagnostics, *diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics))
+            return {"standard_transfer_evidence": transfers, "standard_boundary_observations": boundary_observations(
                         self.parsed, self.config.standard_profile),
                     "standard_outer_grammar": outer, "standard_control_grammar": control, "standard_symbol_evidence": symbols, "standard_operation_evidence": operations}, (*diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics)
         return {}, ()
@@ -294,11 +296,17 @@ def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig, hierarchy: Syn
     for sid, tid in extraction.source_order_links:
         link(sid, tid, "adjacent_in_source", "source_statement_order_only")
 
+    result = AnalysisResult(indexed, tuple(nodes), tuple(edges), config, hierarchy)
+    if config.standard_profile == IEEE_716_1989:
+        dependencies = result.standard_details()[0]['standard_transfer_evidence']['dependencies']
+        edges.extend(GraphEdge(d['id'], d['source_statement_id'], d['target_statement_id'],
+                               d['kind'], d['status']) for d in dependencies)
+        result = replace(result, edges=tuple(edges))
     known = {node.id for node in nodes}
     if len(known) != len(nodes) or any(edge.source not in known or edge.target not in known
                                      for edge in edges):
         raise ValueError("analysis graph has duplicate IDs or dangling relationships")
-    return AnalysisResult(indexed, tuple(nodes), tuple(edges), config, hierarchy)
+    return result
 
 
 def analyze_source(source: str, *, source_name: str = "<memory>",
