@@ -55,10 +55,10 @@ class CodeAnalyzerRuntimeAdapter:
             "presentation": "host_surface",
             "message": (
                 "Code Analyzer UI requires Flask." if not available else error or
-                "Open in Unified Analysis in the current PAH window. "
+                "Open Code Analyzer in the current PAH window. "
                 "A separate instance is optional."
             ),
-            "metadata": {"surface": "uca"},
+            "metadata": {"surface": "analysis"},
         }
 
     def launch(self, *, context: Any = None, detached: bool = False) -> dict[str, Any]:
@@ -76,7 +76,7 @@ class CodeAnalyzerRuntimeAdapter:
             "module_id": self.module_id,
             "launched": True,
             "presentation": "host_surface",
-            "surface": "uca",
+            "surface": "analysis",
         }
 
     def shutdown(self, *, context: Any = None) -> None:

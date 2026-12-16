@@ -190,11 +190,11 @@ def test_normal_launch_returns_existing_host_surface_and_detach_remains_supervis
     context = {"project_root": tmp_path}
     status = adapter.status(context=context)
     assert status["launchable"] and status["presentation"] == "host_surface"
-    assert status["metadata"]["surface"] == "uca"
+    assert status["metadata"]["surface"] == "analysis"
     assert "current PAH window" in status["message"]
     assert adapter.launch(context=context) == {
         "module_id": "code_analyzer", "launched": True,
-        "presentation": "host_surface", "surface": "uca",
+        "presentation": "host_surface", "surface": "analysis",
     }
     assert not adapter.launch(context=context, detached=True)["launched"]
     assert adapter.process_launch_spec(context=context)["env"] == {
