@@ -32,7 +32,7 @@ def register_python_syntax_routes(app, analyzer, *, extra_excludes=(), use_gitig
         return data['path']
 
     @app.post('/api/python-syntax/analyze')
-    def analyze():
+    def analyze_python_syntax():
         try:
             data = request.get_json(silent=True)
             relative = selected_path(data)

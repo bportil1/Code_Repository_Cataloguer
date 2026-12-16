@@ -18,7 +18,7 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
             return jsonify({'error': str(exc)}), 400
 
     @app.post('/api/source-scope/analyze')
-    def analyze():
+    def analyze_source_scope():
         from code_analyzer.group_analysis import analyze_and_index_group
         from code_analyzer.language_providers.navigation import SourceChangedError
         try:
