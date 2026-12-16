@@ -86,6 +86,7 @@
   let reviewedScope = null;
   let groupResult = null;
   const groupAnalyze = byId("atlas-group-analyze");
+  const groupWorkers = byId("atlas-group-workers");
   const groupPanel = byId("atlas-group-results");
   const groupStatus = byId("atlas-group-status");
   const groupFiles = byId("atlas-group-files");
@@ -727,6 +728,11 @@
     groupStatus.textContent = `Analyzing ${manifest.file_count} files locally…`;
     try {
       const payload = {scope: manifest.scope, selection_id: manifest.selection_id};
+      if (groupWorkers?.value) {
+        const workers = Number(groupWorkers.value);
+        if (!Number.isSafeInteger(workers) || workers < 1) throw new Error("CPU workers must be a positive integer");
+        if (workers !== 1) payload.workers = workers;
+      }
       if (language() === "atlas") payload.dialect = requestedDialect();
       const result = await jsonRequest("/api/source-scope/analyze", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
@@ -1339,7 +1345,7 @@
         if (artifact.standard_coverage_ledger) {
           const ledger = artifact.standard_coverage_ledger;
           addLine(summary, "Standards coverage ledger", `${ledger.summary.partial_rows} partial; ${ledger.summary.pending_rows} pending; no production conformance established`);
-          addLine(summary, "Real-source acceptance", "Not established; independent reference evidence required");
+          addLine(summary, "Acceptance basis", "Independently reviewed standard-derived fixtures; proprietary source files not required");
         }
         addLine(summary, "Standard boundary head candidates", artifact.standard_boundary_observations?.length ?? 0);
         if (artifact.standard_outer_grammar) {

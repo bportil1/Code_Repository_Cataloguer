@@ -163,7 +163,7 @@ def validate_reviewed_corpus(root: Path, manifest: dict) -> dict:
                 'matched_authored_fixtures': sum(r['origin']=='authored_fixture' and r['status']=='matched_declared_expectations' for r in records),
                 'matched_declared_real_sources': sum(r['origin']=='user_supplied_real_source' and r['status']=='matched_declared_expectations' for r in records)},
             'all_declared_expectations_matched': matched == len(records),
-            'grammar_conformance_verified': False, 'real_source_acceptance_established': False,
+            'grammar_conformance_verified': False, 'real_source_required': False,
             'limitations': ['Case origins and independent expectations require human verification',
                 'Unlisted files, unasserted outputs and cross-file group semantics are not validated']}
 

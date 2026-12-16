@@ -19,7 +19,7 @@ CONFIG = analysis_config_from_dialect({'profile': PROFILE})
 
 def manifest(root):
     (root / 'sample.as').write_bytes(SOURCE)
-    return {'schema': MANIFEST_SCHEMA, 'profile': PROFILE, 'profile_revision': 10,
+    return {'schema': MANIFEST_SCHEMA, 'profile': PROFILE, 'profile_revision': 11,
             'cases': [{'path': 'sample.as', 'sha256': sha256(SOURCE).hexdigest(),
                        'origin': 'authored_fixture', 'reference': 'Hand-authored boundary and FINISH fixture',
                        'checks': [{'path': ['summary', 'statement_count'], 'expected': 3, 'basis': 'Three terminated statements in fixture'},
@@ -40,7 +40,8 @@ def test_ledger_matches_analysis_and_validation():
     for row in ledger['rows']:
         for module in row['authored_test_modules']:
             assert Path(__file__).with_name(module + '.py').is_file()
-    assert ledger['real_source_acceptance']['status'] == 'not_established'
+    assert ledger['acceptance_basis']['status'] == 'pending_standard_derived_coverage'
+    assert not ledger['acceptance_basis']['real_source_required']
     assert 'standard_coverage_ledger' not in analyze_source(SOURCE.decode()).to_dict()
     assert 'standard_coverage_ledger' not in validate_source(SOURCE.decode())
 
@@ -51,12 +52,12 @@ def test_declared_fixture_expectations(tmp_path):
     assert report['all_declared_expectations_matched'], report
     assert report['summary']['matched_authored_fixtures'] == 1
     assert report['summary']['matched_declared_real_sources'] == 0
-    assert not report['real_source_acceptance_established']
+    assert not report['real_source_required']
     assert not report['grammar_conformance_verified']
     m['cases'][0]['origin'] = 'user_supplied_real_source'
     report = validate_reviewed_corpus(tmp_path, m)
     assert report['summary']['matched_declared_real_sources'] == 1
-    assert not report['real_source_acceptance_established']
+    assert not report['real_source_required']
 
 
 def test_mismatch_missing_and_stale(tmp_path):

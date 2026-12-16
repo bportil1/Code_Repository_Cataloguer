@@ -457,7 +457,7 @@ complete test program, INCLUDE relationships, module membership, valid preamble
 ordering, matching types or parameter signatures. No implicit cross-file name
 lookup or execution is supplied. Generic dialects retain their existing policy.
 
-### IEEE 716-1989 coverage and reviewed-source checks (profile revision 10)
+### IEEE 716-1989 coverage and reviewed-source checks (profile revision 11)
 
 The Coverage panel includes `standard_coverage_ledger` in analysis and
 validation JSON. It maps implemented evidence, outstanding requirements,
@@ -474,7 +474,7 @@ python -m code_analyzer.language_providers._atlas_engine.reviewed_validation /pa
 ```
 
 The manifest schema is `code-analyzer.atlas.reviewed-corpus@1`, with `profile`
-set to `ieee-716-1989`, `profile_revision` set to `10`, and a nonempty `cases`
+set to `ieee-716-1989`, `profile_revision` set to `11`, and a nonempty `cases`
 array. Each case requires a normalized relative POSIX `path`, lowercase SHA-256
 of the reviewed file bytes (`sha256`, obtainable locally with `sha256sum`),
 `origin` (`authored_fixture` or `user_supplied_real_source`), `reference`
@@ -501,11 +501,29 @@ provenance nor independently authored expectations can be authenticated by the
 checker. Unlisted sources, unasserted productions and group-level semantic
 relationships remain outside its validation scope.
 
-**Real-source acceptance remains pending.** Request representative ATLAS sources,
-confirmed dialect and vendor extensions, independently established expected
-parse/diagnostic results, symbol/control-flow and cross-file relationship
-references, and valid/invalid examples from the user. Do not generate reference
-expectations by running the parser under test. Review coverage of each grammar
-production and validate cross-file group artifacts separately before claiming
-conformance. The included regression fixtures are authored tests, not real-source
-acceptance evidence. No source execution or external communication is involved.
+**Acceptance uses independently reviewed, standard-derived authored fixtures.**
+Proprietary or operational ATLAS source files are not required and must not be
+requested as a prerequisite. Develop positive and negative cases with explicit
+IEEE section/production references and independently specified expected results.
+Do not generate reference expectations by running the parser under test. Review
+coverage of each grammar production and validate cross-file group artifacts
+separately before claiming conformance. Vendor dialects remain separate profiles.
+No source execution or external communication is involved.
+
+### Parallel source group analysis (STD-11)
+
+The source scope panel offers a **CPU workers** input for reviewed group analysis.
+Select a positive integer; 1 (default) uses the existing serial path. Values
+above 1 request separate local CPU processes, bounded by the number of files and
+available logical CPUs (process affinity where supported). The group API accepts
+an optional integer `workers` alongside `scope`, `selection_id` and `dialect`.
+The execution setting is not part of the scientific artifact or revision.
+Workers parse independent ATLAS or Python files; graph merging, source revision
+and membership rechecks, cross-file resolution and index persistence remain in
+the parent. Results retain manifest order. No automatic retry or silent serial
+fallback occurs on a worker pool failure. Independent standalone single-file
+parsing remains serial. Process startup, result transfer, memory and sequential
+aggregation overhead can outweigh gains for small groups. Choose worker counts
+that leave resources for other jobs. No GPU support is introduced for parsing;
+profiling of single-file parsing, aggregation, indexing and multi-job resource
+coordination remains pending. No file-count or source-size ceiling is imposed.

@@ -205,6 +205,9 @@
               <button id="atlas-scope-preview" type="button">Resolve scope</button>
               <button id="atlas-group-analyze" type="button" disabled>Analyze reviewed group</button>
             </div>
+            <label for="atlas-group-workers">CPU workers (group analysis)</label>
+            <input id="atlas-group-workers" type="number" min="1" step="1" value="1">
+            <p class="muted">Use more than one worker to parse independent files in separate CPU processes. Actual concurrency is bounded by available CPUs and file count.</p>
             <label for="atlas-scope-members">Resolved source manifest</label>
             <textarea id="atlas-scope-members" rows="6" readonly spellcheck="false" wrap="off" hidden></textarea>
             <p class="muted">Path filters and pages affect browsing only. Resolve the complete scope before group analysis. The current ATLAS parser settings apply to every selected ATLAS file.</p>

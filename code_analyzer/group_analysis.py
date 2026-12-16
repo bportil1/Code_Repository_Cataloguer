@@ -4,7 +4,11 @@ Cross-file associations are explicitly unverified candidates. IDs identify occur
 source and lens namespace; the analysis revision binds their content. Source
 verification is sequential, not an atomic multi-file filesystem snapshot.
 """
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from concurrent.futures.process import BrokenProcessPool
 from hashlib import sha256
+from multiprocessing import get_context
+import os
 import json
 from pathlib import Path
 
@@ -121,10 +125,69 @@ def _attach_cross_file_candidates(entry, candidates):
     view['display']['coverage']['total_edges'] = len(view['edges'])
 
 
+def _analyze_member(member, base, language, config, repository_id):
+    """Read-only worker; no group graph assembly or index writes."""
+    path = member['path']
+    row = {**member, 'source_id': _digest([repository_id, member['provider_id'], path])}
+    try:
+        response = atlas_syntax_response(path, base, config) if language == 'atlas' else python_syntax_response(path, base)
+        snapshot = response['snapshot']
+        if (snapshot['relative_path'], snapshot['language'], snapshot['provider_id']) != (path, language, member['provider_id']):
+            raise ValueError('Provider returned a mismatched source identity')
+        row.update(status='analyzed', analysis=response, source_sha256=snapshot['source_sha256'])
+    except (ValueError, OSError, RecursionError, OverflowError) as exc:
+        row.update(status='failed', error=str(exc))
+    return row
+
+
+def _available_cpu_count():
+    # Respect process affinity where supported; this is resource sizing only.
+    try:
+        return max(1, len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
+def _analyze_members(members, base, language, config, repository_id, workers):
+    count = min(workers, len(members), _available_cpu_count())
+    if count <= 1:
+        return [_analyze_member(m, base, language, config, repository_id) for m in members]
+    # Spawn instead of forking a potentially multithreaded web server. Bound
+    # outstanding work to the worker count; retain every result in manifest
+    # order regardless of completion order. Execution settings do not change
+    # the scientific artifact or its revision.
+    rows = [None] * len(members)
+    remaining = iter(enumerate(members))
+    try:
+        with ProcessPoolExecutor(max_workers=count, mp_context=get_context('spawn')) as pool:
+            pending = {}
+
+            def submit_next():
+                item = next(remaining, None)
+                if item is not None:
+                    ordinal, member = item
+                    future = pool.submit(_analyze_member, member, base, language, config, repository_id)
+                    pending[future] = ordinal
+
+            for _ in range(count):
+                submit_next()
+            while pending:
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    rows[pending.pop(future)] = future.result()
+                    submit_next()
+    except BrokenProcessPool as exc:
+        raise ValueError('Parallel source analysis worker failed; review resources and retry explicitly') from exc
+    return rows
+
+
 def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True):
-    if (not isinstance(request, dict) or set(request) - {'scope', 'selection_id', 'dialect', 'cross_file_policy'}
+    if (not isinstance(request, dict) or set(request) - {'scope', 'selection_id', 'dialect', 'cross_file_policy', 'workers'}
             or not isinstance(request.get('selection_id'), str)):
         raise ValueError('Expected a reviewed scope and selection ID')
+    workers = request.get('workers', 1)
+    if type(workers) is not int or workers < 1:
+        raise ValueError('workers must be a positive integer')
     base = Path(root).resolve(strict=True)
     extra_excludes = tuple(sorted(set(extra_excludes or ())))
     options = dict(extra_excludes=extra_excludes, use_gitignore=use_gitignore)
@@ -145,19 +208,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
     if policy not in ('disabled', STANDARD_POLICY if standard else POLICY) or (language != 'atlas' and policy != 'disabled'):
         raise ValueError('Invalid ATLAS cross-file candidate policy')
     repository_id = _digest(str(base))
-    files = []
-    for member in manifest['files']:
-        path = member['path']
-        row = {**member, 'source_id': _digest([repository_id, member['provider_id'], path])}
-        try:
-            response = atlas_syntax_response(path, base, config) if language == 'atlas' else python_syntax_response(path, base)
-            snapshot = response['snapshot']
-            if (snapshot['relative_path'], snapshot['language'], snapshot['provider_id']) != (path, language, member['provider_id']):
-                raise ValueError('Provider returned a mismatched source identity')
-            row.update(status='analyzed', analysis=response, source_sha256=snapshot['source_sha256'])
-        except (ValueError, OSError, RecursionError, OverflowError) as exc:
-            row.update(status='failed', error=str(exc))
-        files.append(row)
+    files = _analyze_members(manifest['files'], base, language, config, repository_id, workers)
     # Recheck all successful files at the end; retain historical evidence, but
     # exclude stale files from the combined graphs and report them explicitly.
     for row in files:

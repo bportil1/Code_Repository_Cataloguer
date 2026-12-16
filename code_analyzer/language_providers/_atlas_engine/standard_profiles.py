@@ -43,7 +43,7 @@ class StandardProfile:
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 10, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 11, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
