@@ -349,3 +349,24 @@ stream and must discard incomplete output if writing fails. The web endpoint
 `allow_historical` (boolean), and returns an attachment; it accepts no output
 filesystem path. It uses an anonymous temporary local file and never uploads
 source or artifacts to another service.
+
+### IEEE 716-1989 declaration evidence (STD-05)
+
+The explicit IEEE 716-1989 profile (revision 5) adds `standard_symbol_evidence`
+to analysis and validation artifacts. The Coverage panel reports its counts and
+includes its detail. It indexes recognized CONSTANT, TYPE, VARIABLE and procedure
+names using source spans, including comma-separated variable names and semicolon
+repetition. It uses the standard's case-sensitive, first-16-nonblank label identity
+(§15.5); the original label is never truncated in the source. Program/module
+preambles and procedure-local preambles are separate scopes. Direct named-type
+references are looked up in the visible declaration prefix; GLOBAL/EXTERNAL
+identity matches are only candidates within the same source. Duplicate declarations,
+invalid local attributes/placement and EXTERNAL initialization produce diagnostics.
+
+This is partial evidence, not a complete symbol table or type checker. Type and
+initializer payloads, record members, formal parameters, complete main-preamble
+ordering, other label-producing statements and general expression/reference
+resolution remain pending. Unresolved references may depend on missing source;
+external candidates do not establish type compatibility or cross-file linkage.
+Generic dialect artifacts are unchanged. Source spans refer to private source;
+retain the source revision and do not publish analysis evidence inadvertently.

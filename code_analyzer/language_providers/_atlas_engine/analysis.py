@@ -24,6 +24,7 @@ from .semantics import SymbolConfig, SymbolIndexResult, index_symbols
 from .standard_profiles import STANDARD_PROFILES, standard_inventory, boundary_observations, IEEE_716_1989
 from .grammar_716_1989 import inspect_outer_grammar
 from .control_716_1989 import inspect_control_grammar
+from .symbols_716_1989 import inspect_declarations
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -138,13 +139,14 @@ class AnalysisResult:
                 if self.config.standard_profile else grammar_register())
 
     def standard_details(self):
-        """Produce both partial grammar artifacts and their diagnostics once per export."""
+        """Produce partial standard artifacts and their diagnostics once per export."""
         if self.config.standard_profile == IEEE_716_1989:
             outer, diagnostics = inspect_outer_grammar(self.parsed)
             control, control_diagnostics = inspect_control_grammar(self.parsed, outer)
+            symbols, symbol_diagnostics = inspect_declarations(self.parsed, outer, control)
             return {"standard_boundary_observations": boundary_observations(
                         self.parsed, self.config.standard_profile),
-                    "standard_outer_grammar": outer, "standard_control_grammar": control}, (*diagnostics, *control_diagnostics)
+                    "standard_outer_grammar": outer, "standard_control_grammar": control, "standard_symbol_evidence": symbols}, (*diagnostics, *control_diagnostics, *symbol_diagnostics)
         return {}, ()
 
     def standard_grammar(self):

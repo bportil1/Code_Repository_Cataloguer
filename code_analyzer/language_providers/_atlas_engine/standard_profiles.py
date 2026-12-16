@@ -36,11 +36,12 @@ class StandardProfile:
                 "limitations": ["Partial standard lexer; fixed-field layout, commentary and basic literals supported; contextual lexical constraints and formal statement productions pending",
                                 "Malformed headers are retained for recovery with diagnostics; no grammar conformance is asserted. Outer delimiter shape and pairing are checked; body productions and contextual name constraints remain pending",
                                 "Partial procedure and IF/WHILE/FOR envelope pairing; expression, parameter and step-target resolution pending",
+                                "Partial declaration envelopes and source-local scope evidence; type validation and full reference resolution pending",
                                 "Semantic analysis and hardware behavior are not verified"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 4, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 5, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
@@ -51,7 +52,7 @@ _1989_INVENTORY = (
     ("comments_and_literals", "3.2.1, 15, 18.5", "partial_commentary_and_literal_tokens"),
     ("fixed_fields_and_flags", "15.3, 18.5.4.3", "partial_lexical_layout"),
     ("numeric_and_character_literals", "15.2, 15.10, 18.5.4.1–18.5.4.2", "partial_lexical_forms"),
-    ("declarations", "6.3, 15.6, 18.4", "pending"),
+    ("declarations", "6.1–6.3, 15.5, 18.4.4.2", "partial_declaration_envelopes_scope_and_named_type_evidence"),
     ("procedures_and_groups", "6.7, 18.3–18.4", "partial_procedure_envelopes"),
     ("stimulus_and_signals", "6.6, 11, 16–17", "pending"),
     ("measurements_and_units", "11, 14–17", "pending"),
