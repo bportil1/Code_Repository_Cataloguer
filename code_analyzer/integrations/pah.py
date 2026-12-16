@@ -1,4 +1,4 @@
-"""Dependency-free PAH runtime adapter for independent Code Analyzer processes.
+"""Dependency-free PAH runtime adapter for embedded and independent Code Analyzer access.
 
 The host owns child process supervision, ports, and lifecycle. Code Analyzer
 owns repository selection, analysis, source-index caches and source changes.
@@ -52,23 +52,31 @@ class CodeAnalyzerRuntimeAdapter:
             "available": available,
             "running": False,  # PAH tracks independently launched children.
             "launchable": available and root is not None,
-            "presentation": "module_process",
-            "message": error if error else (
-                "Use PAH Instances to open a separate Code Analyzer window."
-                if available else "Standalone Code Analyzer UI requires Flask."
+            "presentation": "host_surface",
+            "message": (
+                "Code Analyzer UI requires Flask." if not available else error or
+                "Open in Unified Analysis in the current PAH window. "
+                "A separate instance is optional."
             ),
+            "metadata": {"surface": "uca"},
         }
 
     def launch(self, *, context: Any = None, detached: bool = False) -> dict[str, Any]:
-        """Do not create untracked children via the obsolete module-type path.
-
-        The standalone CLI and PAH's pre-existing hosted Analysis surface stay
-        available; individually managed children launch via process_launch_spec.
-        """
+        """Return the existing hosted surface; only PAH may supervise children."""
+        status = self.status(context=context)
+        if not status["launchable"]:
+            return {"module_id": self.module_id, "launched": False, "message": status["message"]}
+        if detached:
+            return {
+                "module_id": self.module_id,
+                "launched": False,
+                "message": "Detached access requires the PAH managed instance launch route.",
+            }
         return {
             "module_id": self.module_id,
-            "launched": False,
-            "message": "Use New Instance in PAH Instances, or the existing Analysis surface.",
+            "launched": True,
+            "presentation": "host_surface",
+            "surface": "uca",
         }
 
     def shutdown(self, *, context: Any = None) -> None:

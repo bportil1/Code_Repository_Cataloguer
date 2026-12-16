@@ -181,3 +181,24 @@ def test_runtime_entrypoint_factory_yields_a_bound_status_method(tmp_path, monke
     spec = first.process_launch_spec(context=context)
     assert spec["command"][-1] == "code_analyzer.process_ui"
     assert spec["requested_port"] == 0
+
+
+def test_normal_launch_returns_existing_host_surface_and_detach_remains_supervised(tmp_path, monkeypatch):
+    import code_analyzer.integrations.pah as integration
+    monkeypatch.setattr(integration, "find_spec", lambda name: object())
+    adapter = CodeAnalyzerRuntimeAdapter()
+    context = {"project_root": tmp_path}
+    status = adapter.status(context=context)
+    assert status["launchable"] and status["presentation"] == "host_surface"
+    assert status["metadata"]["surface"] == "uca"
+    assert "current PAH window" in status["message"]
+    assert adapter.launch(context=context) == {
+        "module_id": "code_analyzer", "launched": True,
+        "presentation": "host_surface", "surface": "uca",
+    }
+    assert not adapter.launch(context=context, detached=True)["launched"]
+    assert adapter.process_launch_spec(context=context)["env"] == {
+        "CODE_ANALYZER_INITIAL_REPOSITORY": str(tmp_path.resolve())}
+    assert not adapter.launch(context={})["launched"]
+    monkeypatch.setattr(integration, "find_spec", lambda name: None)
+    assert not adapter.launch(context=context)["launched"]
