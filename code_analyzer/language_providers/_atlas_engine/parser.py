@@ -48,8 +48,11 @@ class ParseConfig:
 
     def validate_lexer(self, lexer: LexerConfig) -> None:
         """Reject a terminator that the selected lexer consumes as a comment."""
-        if lexer.standard_profile == "ieee-716-1989" and self.terminators != ("$",):
-            raise ValueError("IEEE 716-1989 requires dollar termination")
+        if lexer.standard_profile is not None:
+            from .standard_profiles import require_standard_profile
+            profile = require_standard_profile(lexer.standard_profile)
+            if self.terminators != profile.terminators:
+                raise ValueError(f"{profile.profile_id} requires its registered statement terminators")
         starts = (*lexer.line_comments, *(start for start, _ in lexer.block_comments))
         for terminator in self.terminators:
             if any(terminator.startswith(start) for start in starts):

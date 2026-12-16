@@ -21,14 +21,7 @@ from .operations import ExtractionConfig, extract_source, extract_file, _flatten
 from .parser import ParseConfig
 from .reconnaissance import DEFAULT_MAX_BYTES
 from .semantics import SymbolConfig, SymbolIndexResult, index_symbols
-from .standard_profiles import STANDARD_PROFILES, standard_inventory, boundary_observations, IEEE_716_1989
-from .grammar_716_1989 import inspect_outer_grammar
-from .control_716_1989 import inspect_control_grammar
-from .symbols_716_1989 import inspect_declarations
-from .operations_716_1989 import inspect_operations
-from .syntax_716_1989 import project_standard_syntax
-from .transfers_716_1989 import inspect_transfers
-from .coverage_716_1989 import coverage_ledger
+from .standard_profiles import standard_inventory, require_standard_profile
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -52,9 +45,7 @@ class AnalysisConfig:
         if self.standard_profile is None and self.lexer.standard_profile is not None:
             raise ValueError("Standard lexer requires matching analysis profile")
         if self.standard_profile is not None:
-            profile = STANDARD_PROFILES.get(self.standard_profile)
-            if profile is None:
-                raise ValueError("Unknown ATLAS standard profile")
+            profile = require_standard_profile(self.standard_profile)
             if (self.parser.terminators != profile.terminators or self.lexer != profile.lexer_config()
                     or self.block_rules or self.symbols != SymbolConfig()
                     or self.control_flow is not None or self.extraction != ExtractionConfig()):
@@ -67,7 +58,7 @@ class AnalysisConfig:
             lexical.pop("standard_profile")  # preserve generic artifact contract
         return {"parser": {"terminators": list(self.parser.terminators), "strict": self.parser.strict},
                 "lexer": _json_safe(lexical),
-                **({"standard_profile": STANDARD_PROFILES[self.standard_profile].metadata()}
+                **({"standard_profile": require_standard_profile(self.standard_profile).metadata()}
                    if self.standard_profile is not None else {})}
 
 
@@ -115,7 +106,9 @@ class AnalysisResult:
 
     def hierarchy_for(self, evidence):
         lexical = self.syntax_hierarchy if self.syntax_hierarchy is not None else build_hierarchy(self.parsed, self.config.block_rules)
-        return project_standard_syntax(lexical, evidence) if self.config.standard_profile == IEEE_716_1989 else lexical
+        if self.config.standard_profile is not None:
+            return require_standard_profile(self.config.standard_profile).backend.project_syntax(lexical, evidence)
+        return lexical
 
     @property
     def parsed(self):
@@ -148,15 +141,9 @@ class AnalysisResult:
 
     def standard_details(self):
         """Produce partial standard artifacts and their diagnostics once per export."""
-        if self.config.standard_profile == IEEE_716_1989:
-            outer, diagnostics = inspect_outer_grammar(self.parsed)
-            control, control_diagnostics = inspect_control_grammar(self.parsed, outer)
-            symbols, symbol_diagnostics = inspect_declarations(self.parsed, outer, control)
-            operations, operation_diagnostics = inspect_operations(self.parsed, control)
-            transfers = inspect_transfers(self.parsed, control, symbols, (*self.parsed.diagnostics, *diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics))
-            return {"standard_coverage_ledger": coverage_ledger(), "standard_transfer_evidence": transfers, "standard_boundary_observations": boundary_observations(
-                        self.parsed, self.config.standard_profile),
-                    "standard_outer_grammar": outer, "standard_control_grammar": control, "standard_symbol_evidence": symbols, "standard_operation_evidence": operations}, (*diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics)
+        if self.config.standard_profile is not None:
+            profile = require_standard_profile(self.config.standard_profile)
+            return profile.backend.details(self.parsed, profile.profile_id)
         return {}, ()
 
     def standard_grammar(self):
@@ -298,15 +285,15 @@ def _assemble(indexed: SymbolIndexResult, config: AnalysisConfig, hierarchy: Syn
         link(sid, tid, "adjacent_in_source", "source_statement_order_only")
 
     result = AnalysisResult(indexed, tuple(nodes), tuple(edges), config, hierarchy)
-    if config.standard_profile == IEEE_716_1989:
+    if config.standard_profile is not None:
         standard = result.standard_details()[0]
+        symbols, dependencies = require_standard_profile(config.standard_profile).backend.graph_evidence(standard)
         source = parsed.to_source()
-        for symbol in standard['standard_symbol_evidence']['symbols']:
+        for symbol in symbols:
             span = symbol['label_span']
             label = source[span['start']['offset']:span['end']['offset']]
             nodes.append(GraphNode(symbol['id'], 'symbol_candidate', symbol['statement_id'], label, span))
             link(symbol['statement_id'], symbol['id'], 'standard_declaration_candidate', symbol['status'])
-        dependencies = standard['standard_transfer_evidence']['dependencies']
         edges.extend(GraphEdge(d['id'], d['source_statement_id'], d['target_statement_id'],
                                d['kind'], d['status']) for d in dependencies)
         result = replace(result, nodes=tuple(nodes), edges=tuple(edges))

@@ -1276,14 +1276,14 @@
         throw new Error("Use the dialect selector to choose the profile");
       }
     }
-    if (dialectProfile.value === "ieee-716-1989") {
+    if (dialectProfile.selectedOptions?.[0]?.dataset?.standardProfile === "true") {
       if (Object.keys(settings).some(key => key !== "strict")) {
-        throw new Error("IEEE 716-1989 permits only strict in advanced settings; select a generic profile for custom rules");
+        throw new Error("A standard profile permits only strict in advanced settings; select a generic profile for custom rules");
       }
       if (symbolProfile?.value === "illustrative") {
-        throw new Error("Select explicit rules only before using IEEE 716-1989; illustrative symbols are not standard rules");
+        throw new Error("Select explicit rules only before using a standard profile; illustrative symbols are not standard rules");
       }
-      return {...settings, profile: "ieee-716-1989"};
+      return {...settings, profile: dialectProfile.value};
     }
     if (symbolProfile?.value === "illustrative") {
       const rules = settings.symbols;

@@ -17,8 +17,8 @@ from .language_providers.navigation import SourceChangedError, verify_source_rev
 from .language_providers._atlas_engine.dialect import analysis_config_from_dialect
 from .source_analysis import atlas_syntax_response, python_syntax_response
 from .atlas_group_resolution import POLICY, resolve_group_candidates
-from .atlas_standard_group import POLICY as STANDARD_POLICY, resolve_standard_group
-from .language_providers._atlas_engine.standard_profiles import IEEE_716_1989
+from .atlas_standard_group import POLICY as STANDARD_POLICY
+from .language_providers._atlas_engine.standard_profiles import require_standard_profile
 from .group_graph_presentation import system_graph_view
 from .relationship_evidence import build_relationship_evidence
 from .analysis_snapshot import group_revision, build_analysis_snapshot
@@ -202,10 +202,13 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
     config = analysis_config_from_dialect(request.get('dialect')) if language == 'atlas' else None
     # A configured reference vocabulary is explicit opt-in to candidate
     # matching. Callers can disable matching independently for group analysis.
-    standard = config is not None and config.standard_profile == IEEE_716_1989
-    default_policy = STANDARD_POLICY if standard else POLICY if config and config.symbols.reference_introducers else 'disabled'
+    backend = (require_standard_profile(config.standard_profile).backend
+               if config is not None and config.standard_profile is not None else None)
+    supported_policy = backend.group_policy() if backend is not None else POLICY
+    default_policy = (supported_policy if backend is not None or config and config.symbols.reference_introducers
+                      else 'disabled')
     policy = request.get('cross_file_policy', default_policy)
-    if policy not in ('disabled', STANDARD_POLICY if standard else POLICY) or (language != 'atlas' and policy != 'disabled'):
+    if policy not in ('disabled', supported_policy) or (language != 'atlas' and policy != 'disabled'):
         raise ValueError('Invalid ATLAS cross-file candidate policy')
     repository_id = _digest(str(base))
     files = _analyze_members(manifest['files'], base, language, config, repository_id, workers)
@@ -233,7 +236,7 @@ def analyze_source_group(root, request, *, extra_excludes=(), use_gitignore=True
     complete = membership_current and counts['analyzed'] == manifest['file_count']
     candidates = None
     if policy != 'disabled':
-        candidates = (resolve_standard_group if standard else resolve_group_candidates)(files, complete=complete)
+        candidates = (backend.resolve_group if backend is not None else resolve_group_candidates)(files, complete=complete)
         _attach_cross_file_candidates(graphs['graph_view'], candidates)
     result = {'schema': SCHEMA, 'repository_id': repository_id, 'manifest': manifest,
             'analysis_revision': revision, 'membership_current': membership_current,

@@ -9,6 +9,7 @@ from flask import Flask, Response, abort, jsonify, make_response, request, strea
 
 from code_analyzer.api import CodeAnalyzer
 from code_analyzer.browser_policy import render_catalog_page
+from code_analyzer.atlas_profile_options import render_standard_profile_options
 
 ROOT = Path(__file__).resolve().parent
 
@@ -70,7 +71,7 @@ def create_app(
     @app.get("/")
     def index():
         catalog = analyzer.catalog_dict(refresh=False)
-        html = (ROOT / "templates" / "report.html").read_text(encoding="utf-8")
+        html = render_standard_profile_options((ROOT / "templates" / "report.html").read_text(encoding="utf-8"))
         css = "\n".join(
             (ROOT / "static" / filename).read_text(encoding="utf-8")
             for filename in (

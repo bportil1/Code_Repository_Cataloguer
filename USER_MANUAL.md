@@ -160,6 +160,14 @@ The standalone browser uses `/api/atlas/files` and `/api/atlas/analyze` for thes
 
 ### 6.2 Dialect selection
 
+The live dialect selector is generated from the local registered standard profiles.
+`GET /api/atlas/standard-profiles` lists the selectable partial targets and
+separately lists non-executable research targets (IEEE 716-1995, IEEE 716-1985
+and IEEE 416-1984). Planned editions and unknown vendor dialects are rejected
+by the analysis API; none silently falls back to IEEE 716-1989 or generic
+parsing. No additional dialect has been implemented by this framework.
+The generic presets remain distinct from formal dialect targets.
+
 The default generic dollar convention and the semicolon, mixed and custom
 conventions remain available for exploratory structural inspection. Select
 **IEEE 716-1989 — partial standard profile** to explicitly target IEEE Std
@@ -527,3 +535,25 @@ aggregation overhead can outweigh gains for small groups. Choose worker counts
 that leave resources for other jobs. No GPU support is introduced for parsing;
 profiling of single-file parsing, aggregation, indexing and multi-job resource
 coordination remains pending. No file-count or source-size ceiling is imposed.
+
+### ATLAS standard edition extension (STD-12)
+
+The in-tree `StandardProfile` registry and `StandardBackend` interface in
+`code_analyzer/language_providers/_atlas_engine/standard_profiles.py` are the
+extension point for new verified standard editions. An edition must explicitly
+provide its reference, revision, terminators, metadata, lexer, inventory,
+grammar evidence, syntax projection, candidate graph evidence, flow and group
+resolution hooks. These are trusted source-code adapters, not user-loadable
+plugins. Reuse of any edition rule must be justified against the new reference.
+No external code or grammar is loaded from the dialect selector.
+
+Before making a new edition selectable, obtain and review its authoritative
+specification, implement and validate its supported productions, document
+remaining gaps, and test positive/negative authored standard-derived fixtures,
+source mapping, analysis/validation parity, cross-file policies and serial/
+parallel consistency. Real proprietary ATLAS source files are not required.
+Update any edition-specific coverage presentation and reviewed-corpus checks
+for the new edition rather than assuming the 1989 artifact fields apply.
+The current reviewed-corpus manifest validator remains specific to 716-1989.
+This framework-only change retains profile revision 11 because the existing
+IEEE analysis and validation artifacts are unchanged.

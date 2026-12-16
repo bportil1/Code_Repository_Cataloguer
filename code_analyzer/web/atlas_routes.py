@@ -14,6 +14,11 @@ def register_atlas_routes(app, analyzer, *, extra_excludes=(), use_gitignore=Tru
     """Register read-only ATLAS endpoints on the existing standalone app."""
     from flask import jsonify, request
 
+    @app.get("/api/atlas/standard-profiles")
+    def atlas_standard_profiles():
+        from code_analyzer.language_providers._atlas_engine.standard_profiles import standard_catalog
+        return jsonify(standard_catalog())
+
     @app.get("/api/atlas/files")
     def atlas_source_inventory():
         try:

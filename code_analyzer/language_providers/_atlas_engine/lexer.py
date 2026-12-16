@@ -41,8 +41,8 @@ class LexerConfig:
 
     def __post_init__(self) -> None:
         if self.standard_profile is not None:
-            if self.standard_profile != "ieee-716-1989":
-                raise ValueError("Unknown lexical standard profile")
+            from .standard_profiles import require_standard_profile
+            require_standard_profile(self.standard_profile)
             if (self.line_comments or self.block_comments or self.doubled_quote_escape
                     or self.backslash_quote_escape):
                 raise ValueError("Standard lexical profile cannot use generic comment or quote rules")
@@ -200,9 +200,9 @@ def lex_source(
 ) -> LexResult:
     """Lex in-memory text without I/O, execution, or ATLAS grammar assumptions."""
     options = config or LexerConfig()
-    if options.standard_profile == "ieee-716-1989":
-        from .lexer_716_1989 import Standard1989Scanner
-        lexer = Standard1989Scanner(source, options)
+    if options.standard_profile is not None:
+        from .standard_profiles import require_standard_profile
+        lexer = require_standard_profile(options.standard_profile).backend.scanner(source, options)
     else:
         lexer = _Scanner(source, options)
     lexer.scan()

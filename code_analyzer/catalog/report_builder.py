@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from code_analyzer.browser_policy import render_catalog_page
+from code_analyzer.atlas_profile_options import render_standard_profile_options
 
 from .catalog_builder import build_catalog
 
@@ -25,6 +26,7 @@ def build_report(
     template = (WEB_ROOT / "templates" / "report.html").read_text(
         encoding="utf-8"
     )
+    template = render_standard_profile_options(template)
     css = (WEB_ROOT / "static" / "catalog.css").read_text(
         encoding="utf-8"
     )

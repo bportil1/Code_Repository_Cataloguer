@@ -222,7 +222,9 @@
             <label for="atlas-dialect-profile">ATLAS dialect / generic statement convention</label>
             <select id="atlas-dialect-profile">
               <option value="dollar">Generic dollar ($) — default</option>
-              <option value="ieee-716-1989">IEEE 716-1989 — partial standard profile</option>
+              <!-- ATLAS_STANDARD_OPTIONS_START -->
+              <option value="ieee-716-1989" data-standard-profile="true">IEEE 716-1989 — partial standard profile</option>
+              <!-- ATLAS_STANDARD_OPTIONS_END -->
               <option value="semicolon">Semicolon (;)</option>
               <option value="mixed">Dollar and semicolon</option>
               <option value="custom">Custom tokens</option>
@@ -235,7 +237,7 @@
             <p class="muted">The illustrative vocabulary recognizes DECLARE, PROCEDURE, TEST, LABEL, CALL, GO TO and resource candidates. Select only if applicable to your sources.</p>
             <details>
               <summary>Advanced parser settings</summary>
-              <p class="muted">Generic profiles are lexical conventions. IEEE 716-1989 is a partial standard target: dollar termination and limited program/module head recognition; not grammar compliance. Only strict is accepted as an advanced option for this profile. Custom mode requires a terminators array.</p>
+              <p class="muted">Generic profiles are lexical conventions. Registered standard editions are partial targets, not certificates of grammar compliance. Only strict is accepted as an advanced option for a standard profile; unimplemented editions are not selectable. Custom mode requires a terminators array.</p>
               <label for="atlas-dialect-options">Optional settings (JSON)</label>
               <textarea id="atlas-dialect-options" rows="5" spellcheck="false" placeholder='{"terminators":["$"],"line_comments":["//"],"block_comments":[["/*","*/"]],"strict":true}'></textarea>
               <p class="muted">Supported keys: terminators (custom mode only), line_comments, block_comments, doubled_quote_escape, backslash_quote_escape, strict, block_rules, symbols, control_flow. Comment markers are off unless explicitly selected.</p>
