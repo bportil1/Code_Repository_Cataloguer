@@ -1,6 +1,6 @@
 """Partial structural grammar for C/ATLAS procedures and control constructs.
 
-IEEE 716-1989 §§6.7, 10.1–10.3, 18.3.3, 18.4.4.2, 18.4.4.5.
+IEEE 716-1989 §§6.7, 10.1–10.3, 12.8, 18.3.3, 18.4.4.2, 18.4.4.5.
 This pass recognizes envelopes, not expression/parameter productions or CFGs.
 Flat records preserve source identity without recursively nesting blocks.
 """
@@ -63,6 +63,14 @@ def _recognize(items):
             equals = [i for i, x in enumerate(body) if isinstance(x, TokenNode) and x.token.lexeme == '=']
             valid = bool(equals and 0 < equals[0] < len(body)-1)
         return 'open', kind, section+'.2', valid, None, False, False
+    if head == 'DO':
+        idx = 2 if len(items)>1 and _punct(items[1]) else 1
+        if idx < len(items) and _word(items[idx], 'SIMULTANEOUS'):
+            tail = items[idx+1:]
+            return 'open', 'do_simultaneous', '12.8.2', idx == 2 and (not tail or (_punct(tail[0]) and len(tail)>1)), None, False, False
+        if idx+1 < len(items) and _word(items[idx], 'TIMED') and _word(items[idx+1], 'DIGITAL'):
+            tail = items[idx+2:]
+            return 'open', 'do_timed_digital', '12.8.6', idx == 2 and len(tail)>1 and _punct(tail[0]), None, False, False
     if head == 'ELSE':
         return 'else', 'if', '10.1.5', len(items)==1, None, False, False
     if head == 'DEFINE':
@@ -95,6 +103,8 @@ def _recognize(items):
         obj = items[idx]
         tail = items[idx+1:]
         valid = idx == 2
+        if role == 'close' and _word(obj, 'DO'):
+            return role, 'do', '12.8.4', valid and not tail, None, False, False
         if isinstance(obj, TokenNode) and obj.token.kind == TokenKind.IDENTIFIER and obj.token.lexeme in _CONTROL:
             section, kind = _CONTROL[obj.token.lexeme]
             if role == 'close':
@@ -111,7 +121,7 @@ def _recognize(items):
 def inspect_control_grammar(parsed, outer):
     records, blocks, diagnostics = [], [], []
     stack = []
-    by_kind = {kind: [] for kind in ('procedure','if','while','for')}
+    by_kind = {kind: [] for kind in ('procedure','if','while','for','do_simultaneous','do_timed_digital')}
     boundary_ids = {r['statement_id'] for r in outer['statements'] if r['status']=='boundary_shape_recognized'}
     unit_id = None
     body_units = {sid: u['open_statement_id'] for u in outer['units']
@@ -134,7 +144,7 @@ def inspect_control_grammar(parsed, outer):
     def flush():
         while stack:
             frame = pop()
-            issue('UNCLOSED_CONTROL', 'No matching procedure/control terminator before source or unit boundary (§6.7, §10)', frame['stmt'])
+            issue('UNCLOSED_CONTROL', 'No matching procedure/control terminator before source or unit boundary (§6.7, §10, §12.8)', frame['stmt'])
 
     for i, stmt in enumerate(parsed.statements, 1):
         sid = f'stmt-{i:06d}'
@@ -210,9 +220,9 @@ def inspect_control_grammar(parsed, outer):
             frame['has_body'] = False
             r['block_id'] = frame['block']['id']
         elif role == 'close':
-            if not frame or frame['block']['kind'] != kind:
+            if not frame or (frame['block']['kind'] != kind and not (kind == 'do' and frame['block']['kind'] in ('do_simultaneous','do_timed_digital'))):
                 r['status'] = 'invalid_control_placement'
-                issue('UNMATCHED_CONTROL_END', 'Terminator does not match the innermost open procedure/control (§6.7, §10)', stmt)
+                issue('UNMATCHED_CONTROL_END', 'Terminator does not match the innermost open procedure/control (§6.7, §10, §12.8)', stmt)
                 if frame:
                     frame['invalid'] = True
                 continue

@@ -25,6 +25,7 @@ from .standard_profiles import STANDARD_PROFILES, standard_inventory, boundary_o
 from .grammar_716_1989 import inspect_outer_grammar
 from .control_716_1989 import inspect_control_grammar
 from .symbols_716_1989 import inspect_declarations
+from .operations_716_1989 import inspect_operations
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -144,9 +145,10 @@ class AnalysisResult:
             outer, diagnostics = inspect_outer_grammar(self.parsed)
             control, control_diagnostics = inspect_control_grammar(self.parsed, outer)
             symbols, symbol_diagnostics = inspect_declarations(self.parsed, outer, control)
+            operations, operation_diagnostics = inspect_operations(self.parsed, control)
             return {"standard_boundary_observations": boundary_observations(
                         self.parsed, self.config.standard_profile),
-                    "standard_outer_grammar": outer, "standard_control_grammar": control, "standard_symbol_evidence": symbols}, (*diagnostics, *control_diagnostics, *symbol_diagnostics)
+                    "standard_outer_grammar": outer, "standard_control_grammar": control, "standard_symbol_evidence": symbols, "standard_operation_evidence": operations}, (*diagnostics, *control_diagnostics, *symbol_diagnostics, *operation_diagnostics)
         return {}, ()
 
     def standard_grammar(self):

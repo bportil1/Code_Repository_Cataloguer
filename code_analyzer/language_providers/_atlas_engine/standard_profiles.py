@@ -37,11 +37,11 @@ class StandardProfile:
                                 "Malformed headers are retained for recovery with diagnostics; no grammar conformance is asserted. Outer delimiter shape and pairing are checked; body productions and contextual name constraints remain pending",
                                 "Partial procedure and IF/WHILE/FOR envelope pairing; expression, parameter and step-target resolution pending",
                                 "Partial declaration envelopes and source-local scope evidence; type validation and full reference resolution pending",
-                                "Semantic analysis and hardware behavior are not verified"]}
+                                "Partial signal, timing and macro envelopes; payload grammar, timing body restrictions and hardware behavior remain unverified"]}
 
 
 STANDARD_PROFILES = MappingProxyType({
-    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 5, ("$",)),
+    IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 6, ("$",)),
 })
 
 # Initial section-level inventory from the standard's contents (PDF pages 10–16)
@@ -54,14 +54,14 @@ _1989_INVENTORY = (
     ("numeric_and_character_literals", "15.2, 15.10, 18.5.4.1–18.5.4.2", "partial_lexical_forms"),
     ("declarations", "6.1–6.3, 15.5, 18.4.4.2", "partial_declaration_envelopes_scope_and_named_type_evidence"),
     ("procedures_and_groups", "6.7, 18.3–18.4", "partial_procedure_envelopes"),
-    ("stimulus_and_signals", "6.6, 11, 16–17", "pending"),
+    ("stimulus_and_signals", "6.6, 11, 16–17, 18.4.4.6", "partial_signal_operation_envelopes"),
     ("measurements_and_units", "11, 14–17", "pending"),
     ("limits_and_evaluation", "8, 14", "pending"),
     ("equipment_resources", "6.8, 11, 14", "pending"),
     ("connection_and_setup", "11, 14.18–14.19", "pending"),
     ("control_flow", "10, 12.8, 18.3–18.4", "partial_if_while_for_envelopes_not_cfg"),
-    ("timing", "12, 18.4", "pending"),
-    ("macro_statements", "13, 18.4", "pending"),
+    ("timing", "12, 18.4.4.7", "partial_timer_and_do_envelopes"),
+    ("macro_statements", "13, 18.4.4.8", "partial_exchange_and_update_envelopes"),
     ("vendor_extensions", "2.3.1", "pending_dialect_evidence"),
 )
 

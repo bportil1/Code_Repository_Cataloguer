@@ -352,7 +352,7 @@ source or artifacts to another service.
 
 ### IEEE 716-1989 declaration evidence (STD-05)
 
-The explicit IEEE 716-1989 profile (revision 5) adds `standard_symbol_evidence`
+The explicit IEEE 716-1989 profile (introduced in revision 5) adds `standard_symbol_evidence`
 to analysis and validation artifacts. The Coverage panel reports its counts and
 includes its detail. It indexes recognized CONSTANT, TYPE, VARIABLE and procedure
 names using source spans, including comma-separated variable names and semicolon
@@ -370,3 +370,18 @@ resolution remain pending. Unresolved references may depend on missing source;
 external candidates do not establish type compatibility or cross-file linkage.
 Generic dialect artifacts are unchanged. Source spans refer to private source;
 retain the source revision and do not publish analysis evidence inadvertently.
+
+### IEEE 716-1989 procedural operation evidence (profile revision 6)
+
+The IEEE profile additionally recognizes selected signal, timer and exchange
+statement envelopes (§§11–13, formal syntax §§18.4.4.6–8). The Coverage panel
+and analysis/validation exports expose `standard_operation_evidence`: source
+statement IDs, operation families, field spans and flat DO timing block records.
+READ and RESET timer forms are distinguished from signal forms, and DO EXCHANGE
+is not a DO timing block. DO SIMULTANEOUS and DO TIMED DIGITAL pair with END, DO
+in the existing partial control grammar. Malformed selected envelope shapes
+produce source-linked diagnostics. These records are evidence only: full field
+productions, signal definitions, connection resolution, units, expressions,
+allowed body contents, timer/event binding, protocol semantics and equipment
+behavior are not validated. No hardware operations are executed. Generic
+profiles are unaffected.
