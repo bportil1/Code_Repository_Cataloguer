@@ -158,7 +158,27 @@ ATLAS is a separate, **read-only** route derived from the prior standalone ATLAS
 
 The standalone browser uses `/api/atlas/files` and `/api/atlas/analyze` for these actions. Input files stay within the selected local repository. Path containment, source fingerprinting and checks around symlinks are applied by the provider navigation layer.
 
-### 6.2 What the ATLAS output means
+### 6.2 Dialect selection
+
+The default generic dollar convention and the semicolon, mixed and custom
+conventions remain available for exploratory structural inspection. Select
+**IEEE 716-1989 — partial standard profile** to explicitly target IEEE Std
+716-1989, *C/ATLAS Test Language*. This initial profile fixes the statement
+terminator to `$` (§3.2.6), records a section-level requirements inventory,
+and exposes source-linked program/module boundary head candidates (§4.1).
+Generic BEGIN/END pairing is disabled for this profile. Use the Coverage panel
+for its reference, limitations and boundary observations.
+
+This is not a complete lexer or standards-conforming grammar. Fixed fields,
+flag/comment conventions, formal productions, boundary pairing, declarations,
+control flow and semantic validation remain unimplemented for this profile.
+Only the `strict` advanced setting is accepted; keep the symbol selector at
+explicit rules only. Select a generic convention for custom rules. An unknown
+profile or conflicting override is rejected rather than silently substituted.
+Both individual and group analysis accept the same profile ID
+`ieee-716-1989`. Generic analysis remains unchanged.
+
+### 6.3 What the ATLAS output means
 
 | Capability | Current provider status |
 | --- | --- |

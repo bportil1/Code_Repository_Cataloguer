@@ -1,11 +1,12 @@
 """Explicit lexical/structural settings, never inferred dialect certification.
 
-The named presets are delimiter conventions only. They do not identify an
-IEEE standard or a vendor language. All settings are local to one analysis.
+Generic presets are delimiter conventions. Explicit standard profiles identify
+a versioned, partial standard target, not certification. All settings are local.
 """
 from __future__ import annotations
 
 from .analysis import AnalysisConfig
+from .standard_profiles import STANDARD_PROFILES
 from .flow_config import flow_config_from_dict
 from .lexer import LexerConfig
 from .hierarchy import BlockRule, DEFAULT_BLOCK_RULES
@@ -65,8 +66,14 @@ def analysis_config_from_dialect(data: dict | None = None) -> AnalysisConfig:
     if not isinstance(data, dict) or set(data) - _FIELDS:
         raise ValueError("dialect must be an object containing supported parser settings")
     profile = data.get("profile", "dollar")
-    if not isinstance(profile, str) or profile not in (*_PRESETS, "custom"):
-        raise ValueError("profile must be dollar, semicolon, mixed or custom")
+    if not isinstance(profile, str) or profile not in (*_PRESETS, "custom", *STANDARD_PROFILES):
+        raise ValueError("Unknown ATLAS profile; select a supported standard or generic convention")
+    if profile in STANDARD_PROFILES:
+        if set(data) - {"profile", "strict"}:
+            raise ValueError("Standard profile does not accept generic rule overrides; select a generic profile for custom rules")
+        return AnalysisConfig(parser=ParseConfig(terminators=STANDARD_PROFILES[profile].terminators,
+                                                 strict=_boolean(data, "strict", False)),
+                              block_rules=(), standard_profile=profile)
     if profile == "custom":
         terminators = _strings(data.get("terminators"), "terminators")
     else:

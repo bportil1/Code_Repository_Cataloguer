@@ -15,7 +15,7 @@ from dataclasses import asdict
 from typing import Any, Iterable
 
 from .analysis import AnalysisConfig, analyze_source
-from .grammar_coverage import grammar_register, structural_coverage
+from .grammar_coverage import structural_coverage
 from .operations import _flatten, _significant
 from .reconnaissance import (
     DEFAULT_ATLAS_EXTENSIONS,
@@ -195,7 +195,8 @@ def validate_source(
                                  "reference_candidate_count": len(analysis.indexed.references)},
         "structural_ast_summary": hierarchy.summary(),
         "coverage": structural_coverage(parsed, extracted.candidates),
-        "grammar_register": grammar_register(),
+        "grammar_register": analysis.grammar_inventory(),
+        **analysis.standard_evidence(),
         "statements": statements,
         "diagnostics": diagnostics,
     }

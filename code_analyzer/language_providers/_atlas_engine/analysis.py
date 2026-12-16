@@ -21,6 +21,7 @@ from .operations import ExtractionConfig, extract_source, extract_file, _flatten
 from .parser import ParseConfig
 from .reconnaissance import DEFAULT_MAX_BYTES
 from .semantics import SymbolConfig, SymbolIndexResult, index_symbols
+from .standard_profiles import STANDARD_PROFILES, standard_inventory, boundary_observations
 
 ANALYSIS_SCHEMA = "code-analyzer.atlas.analysis@1"
 
@@ -36,15 +37,26 @@ class AnalysisConfig:
 
     block_rules: tuple[BlockRule, ...] = DEFAULT_BLOCK_RULES
     control_flow: FlowConfig | None = None
+    standard_profile: str | None = None
 
     def __post_init__(self) -> None:
         self.parser.validate_lexer(self.lexer)
         validate_block_rules(self.block_rules)
+        if self.standard_profile is not None:
+            profile = STANDARD_PROFILES.get(self.standard_profile)
+            if profile is None:
+                raise ValueError("Unknown ATLAS standard profile")
+            if (self.parser.terminators != profile.terminators or self.lexer != LexerConfig()
+                    or self.block_rules or self.symbols != SymbolConfig()
+                    or self.control_flow is not None or self.extraction != ExtractionConfig()):
+                raise ValueError("Standard profile cannot be combined with generic rule overrides")
 
     def lexical_configuration(self) -> dict[str, Any]:
         """Effective rules shared by analysis and corpus validation artifacts."""
         return {"parser": {"terminators": list(self.parser.terminators), "strict": self.parser.strict},
-                "lexer": _json_safe(asdict(self.lexer))}
+                "lexer": _json_safe(asdict(self.lexer)),
+                **({"standard_profile": STANDARD_PROFILES[self.standard_profile].metadata()}
+                   if self.standard_profile is not None else {})}
 
 
 @dataclass(frozen=True)
@@ -114,6 +126,16 @@ class AnalysisResult:
         return tuple(edge for edge in self.edges
                      if edge.source == node_id or edge.target == node_id)
 
+    def grammar_inventory(self):
+        return (standard_inventory(self.config.standard_profile)
+                if self.config.standard_profile else grammar_register())
+
+    def standard_evidence(self):
+        if self.config.standard_profile is None:
+            return {}
+        return {"standard_boundary_observations": boundary_observations(
+            self.parsed, self.config.standard_profile)}
+
     def to_dict(self) -> dict[str, Any]:
         """Versioned, deterministic local artifact; may contain PRIVATE source text."""
         parsed = self.parsed
@@ -153,7 +175,8 @@ class AnalysisResult:
                 **({"control_flow": self.config.control_flow.to_dict()} if self.config.control_flow is not None else {}),
             },
             "coverage": structural_coverage(parsed, extraction.candidates),
-            "grammar_register": grammar_register(),
+            "grammar_register": self.grammar_inventory(),
+            **self.standard_evidence(),
             "statements": [
                 {"id": f"stmt-{i:06d}", **statement.to_dict()}
                 for i, statement in enumerate(parsed.statements, 1)

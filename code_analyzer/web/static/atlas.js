@@ -1265,8 +1265,17 @@
         throw new Error("Advanced parser settings must be a JSON object");
       }
       if (Object.prototype.hasOwnProperty.call(settings, "profile")) {
-        throw new Error("Use the statement terminators selector to choose the profile");
+        throw new Error("Use the dialect selector to choose the profile");
       }
+    }
+    if (dialectProfile.value === "ieee-716-1989") {
+      if (Object.keys(settings).some(key => key !== "strict")) {
+        throw new Error("IEEE 716-1989 permits only strict in advanced settings; select a generic profile for custom rules");
+      }
+      if (symbolProfile?.value === "illustrative") {
+        throw new Error("Select explicit rules only before using IEEE 716-1989; illustrative symbols are not standard rules");
+      }
+      return {...settings, profile: "ieee-716-1989"};
     }
     if (symbolProfile?.value === "illustrative") {
       const rules = settings.symbols;
@@ -1323,6 +1332,10 @@
     const coverage = artifact?.coverage;
     const configuration = artifact?.configuration;
     if (coverage && configuration) {
+      if (configuration.standard_profile) {
+        addLine(summary, "Standard target", configuration.standard_profile.reference);
+        addLine(summary, "Standard boundary head candidates", artifact.standard_boundary_observations?.length ?? 0);
+      }
       addLine(summary, "Terminators", coverage.configured_terminators.join(" "));
       addLine(summary, "Terminated statements", `${coverage.terminated_statement_count} / ${coverage.statement_count}`);
       addLine(summary, "Operation candidates", coverage.operation_candidate_count);
@@ -1333,7 +1346,7 @@
         addLine(summary, "Unresolved references", artifact.summary.unresolved_reference_count);
         addLine(summary, "Ambiguous references", artifact.summary.ambiguous_reference_count);
       }
-      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register}, null, 2);
+      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations}, null, 2);
       coveragePanel.hidden = false;
     }
     if (artifact?.structural_ast && requestedLanguage === "atlas") {
@@ -1360,7 +1373,7 @@
       addLine(summary, "Control flow transfers", flow.edges.length);
       const flowDetail = {configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations};
       coverageDetail.textContent = JSON.stringify(requestedLanguage === "atlas"
-        ? {configuration, coverage, grammar_register:artifact.grammar_register, control_flow:flowDetail}
+        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_boundary_observations:artifact.standard_boundary_observations, control_flow:flowDetail}
         : {control_flow:flowDetail}, null, 2);
       coveragePanel.hidden = false;
     }
