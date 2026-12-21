@@ -305,3 +305,12 @@ candidates. Modifier, connection, databus and protocol field grammar and
 semantic validation remain pending. Focused synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-18 complex signal definitions.
+
+## ATLAS95-18 — complex signal definitions
+
+Partial §6.21 DEFINE and SPECIFY envelopes project complex signal structures,
+characteristics, function, component and conditioning candidates. END labels
+are paired contextually and mismatches diagnosed. Detailed field grammar,
+function semantics and reference resolution remain pending. Focused synthetic
+tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-19 procedural structure.
