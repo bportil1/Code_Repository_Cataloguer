@@ -21,7 +21,7 @@ class IEEE1995Backend:
                                "syntax diagrams", "notes and examples"],
                 "limitations": ["Partial source-preserving lexical bootstrap (§§3.2, 15.3)",
                                 "Only four boundary statement shapes recognized (§18.6.2); other productions pending",
-                                "Typed AST and semantic analysis pending",
+                                "Lossless CST available; typed AST and semantic analysis pending",
                                 "No 1989 grammar or control-flow fallback"]}
 
     def scanner(self, source, options):
@@ -36,8 +36,10 @@ class IEEE1995Backend:
 
     def details(self, parsed, profile_id):
         from .grammar_716_1995 import inspect_grammar
+        from .cst_716_1995 import build_cst
         return {"standard_coverage_ledger": coverage_ledger(),
-                "standard_formal_grammar": inspect_grammar(parsed)}, ()
+                "standard_formal_grammar": inspect_grammar(parsed),
+                "standard_concrete_syntax": build_cst(parsed)}, ()
 
     def project_syntax(self, lexical, evidence):
         return Bootstrap1995Hierarchy(lexical.nodes, lexical.diagnostics)

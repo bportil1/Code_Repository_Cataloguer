@@ -128,3 +128,22 @@ productions; shape matching is deliberately insufficient for verification.
 Existing Python, generic and 1989 paths are not intentionally altered.
 Focused synthetic tests and regression tests pass. Live UI/PAH unverified.
 Next: ATLAS95-07 lossless concrete syntax tree.
+
+## ATLAS95-07 — lossless concrete syntax projection
+
+Status: delivered on reconstructed ATLAS95-06 baseline. Added the edition-specific
+`cst_716_1995.py` source-preserving CST projection, exported as
+`standard_concrete_syntax` through the 1995 backend. It separates statement
+source envelopes, top-level major-field separators, nested punctuation groups,
+commentary statements and terminators, retaining exact leaf order and source
+spans. Six-character fixed-field observations are metadata, not duplicated
+source-bearing nodes. Reconstruction checks fail closed on mismatch.
+
+The CST is a lexical/concrete tree, not a grammar-validated AST. It neither
+asserts statement-family grammar nor implies execution or test semantics.
+Grammar coverage remains at zero fully verified productions; the four boundary
+shape recognizers are unchanged. Python, generic and 1989 paths are not
+intentionally modified. Synthetic tests cover full text reconstruction,
+trivia, LF/CRLF, flagged commentary, grouped commas, incomplete statements,
+fixed-field metadata and backend export. Browser/PAH integration unverified.
+Next: ATLAS95-08 typed AST architecture.
