@@ -287,3 +287,12 @@ Signal-based events, gate fields, complex time quantities, interval durations
 and timing semantics remain pending. Characteristic and dimension candidates
 are unvalidated. Focused synthetic tests pass. Browser/PAH acceptance remains
 unverified. Next: ATLAS95-16 digital configurations.
+
+## ATLAS95-16 — digital configurations
+
+Partial §6.16 syntax projects digital configuration, source and sensor
+definitions, SAME AS references and source-preserved specification candidates.
+Configuration END labels are paired contextually with their DEFINE label.
+Complex logic levels, timing, connection and format fields remain unvalidated.
+Focused synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-17 extensions and protocols.

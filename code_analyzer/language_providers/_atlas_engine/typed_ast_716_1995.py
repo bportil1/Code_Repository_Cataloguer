@@ -162,13 +162,15 @@ def build_typed_ast(parsed, grammar, cst):
         record = records.get(node.get("statement_id"), {})
         procedure = node["fields"].get("project_procedure_tree", False)
         tree = (record.get("procedure_tree") if procedure else
-                record.get("declaration_tree") or record.get("requirement_tree") or record.get("signal_tree") or record.get("event_tree"))
+                record.get("declaration_tree") or record.get("requirement_tree") or record.get("signal_tree") or record.get("event_tree") or record.get("digital_tree"))
         if not tree or (not procedure and node["kind"] not in ("unparsed_statement", "preamble_statement_candidate")):
             continue
         node.update(kind=tree["kind"], name=tree["name"], status="partial_grammar",
                     span=tree["span"], navigation_span=tree["span"],
                     fields={**tree["fields"], "production": record.get("production", "declare-statement"),
-                            "recognition": "supported_subset_only"})
+                            "recognition": "supported_subset_only",
+                            **({"raw_name": tree["children"][0][1]["name"]}
+                               if tree["kind"] == "define_digital_configuration_statement" else {})})
         remove_ids.add(node["id"] + "-keyword")
         descendants = []
         def project(child, parent_id, field, index):
@@ -188,6 +190,9 @@ def build_typed_ast(parsed, grammar, cst):
             ordered.append(node)
             ordered.extend(inserted.get(node["id"], ()))
     nodes[:] = ordered
+
+    from .digital_config_716_1995 import group_digital
+    group_digital(nodes, records, positions, add, diagnostics)
 
     summary = {"node_count": len(nodes),
                "node_kinds": dict(sorted(Counter(n["kind"] for n in nodes).items())),
