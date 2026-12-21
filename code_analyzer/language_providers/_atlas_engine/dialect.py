@@ -74,6 +74,7 @@ def analysis_config_from_dialect(data: dict | None = None) -> AnalysisConfig:
             raise ValueError("Standard profile does not accept generic rule overrides; select a generic profile for custom rules")
         return AnalysisConfig(lexer=standard.lexer_config(),
                               parser=ParseConfig(terminators=standard.terminators,
+                                                 separate_flagged_comments=profile == "ieee-716-1995",
                                                  strict=_boolean(data, "strict", False)),
                               block_rules=(), standard_profile=profile)
     if profile == "custom":

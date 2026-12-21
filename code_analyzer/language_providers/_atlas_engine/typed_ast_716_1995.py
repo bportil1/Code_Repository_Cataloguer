@@ -149,10 +149,47 @@ def build_typed_ast(parsed, grammar, cst):
         active["container"]["span"] = positions.span(active["begin_offset"], len(source))
         active["container"]["navigation_span"] = active["container"]["span"]
 
+    from .preamble_716_1995 import group_preambles
+    group_preambles(nodes, parsed, positions, add, diagnostics)
+
+    # Replace only fully consumed supported DECLARE shapes. The source
+    # statement keeps its existing identity and preamble parent.
+    inserted = {}
+    remove_ids = set()
+    for node in list(nodes):
+        record = records.get(node.get("statement_id"), {})
+        tree = record.get("declaration_tree")
+        if not tree or node["kind"] not in ("unparsed_statement", "preamble_statement_candidate"):
+            continue
+        node.update(kind="declare_statement", name=tree["name"], status="partial_grammar",
+                    span=tree["span"], navigation_span=tree["span"],
+                    fields={**tree["fields"], "production": "declare-statement",
+                            "recognition": "supported_subset_only"})
+        remove_ids.add(node["id"] + "-keyword")
+        descendants = []
+        def project(child, parent_id, field, index):
+            child_id = f"{node['id']}-decl-{len(descendants):06d}"
+            projected = add(child_id, parent_id, child["kind"], child["name"], child["span"],
+                            field, "partial_grammar", fields=child["fields"], field_index=index)
+            nodes.pop()
+            descendants.append(projected)
+            for j, (subfield, subnode) in enumerate(child["children"]):
+                project(subnode, child_id, subfield, j)
+        for j, (field, child) in enumerate(tree["children"]):
+            project(child, node["id"], field, j)
+        inserted[node["id"]] = descendants
+    ordered = []
+    for node in nodes:
+        if node["id"] not in remove_ids:
+            ordered.append(node)
+            ordered.extend(inserted.get(node["id"], ()))
+    nodes[:] = ordered
+
     summary = {"node_count": len(nodes),
                "node_kinds": dict(sorted(Counter(n["kind"] for n in nodes).items())),
                "recognized_boundary_shapes": sum(n["kind"] in ("program_boundary", "module_boundary") for n in nodes),
                "opaque_statements": sum(n["kind"] == "unparsed_statement" for n in nodes),
+               "declaration_statements": sum(n["kind"] == "declare_statement" for n in nodes),
                "grammar_validated": False, "semantics_verified": False,
                "structure_count": structure_count, "paired_units": paired_count,
                "structural_diagnostic_count": len(diagnostics)}
@@ -160,8 +197,9 @@ def build_typed_ast(parsed, grammar, cst):
             "status": "partial_typed_syntax_not_conformance",
             "root_ids": [root_id], "nodes": nodes, "summary": summary,
             "structural_diagnostics": diagnostics,
-            "limitations": ["Only four boundary statement shapes recognized",
-                            "Pairing is structural only; full preamble/procedural grammar and scope pending",
+            "limitations": ["Boundary shapes, preamble candidates and a DECLARE syntax subset recognized",
+                            "Preamble grouping is provisional; DEFINE bodies, local preambles, full statement grammar and scope pending",
+                            "Declaration types and initializers are syntactic only; compatibility and scope are unverified",
                             "Opaque statements are not grammar-validated",
                             "Commentary and complete source retained in CST"]}
 
@@ -183,6 +221,7 @@ class Typed1995Hierarchy(SyntaxHierarchy):
                 "summary": {"node_count": len(self.nodes), "node_kinds": dict(sorted(counts.items())),
                             "recognized_boundary_shapes": counts["program_boundary"] + counts["module_boundary"],
                             "opaque_statements": counts["unparsed_statement"],
+                            "declaration_statements": counts["declare_statement"],
                             "grammar_validated": False, "semantics_verified": False,
                             "structural_diagnostic_count": len(self.structural_diagnostics)}}
 

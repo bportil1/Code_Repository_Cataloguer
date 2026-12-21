@@ -5,7 +5,7 @@ Primary target IEEE Std 716-1995 (R2011); retain 1989 and separate generic modes
 The licensed reference stays outside the repository. No external services or
 real user ATLAS files are required. Preserve Python and standalone operation.
 
-All items pending except ATLAS95-00 (audit delivered; local acceptance pending).
+ATLAS95-00–10 have incremental deliveries. Local acceptance remains pending.
 Each sprint requires original fixtures, source spans, regression tests and an
 explicit coverage status. No arbitrary processing ceilings or conformance claims.
 

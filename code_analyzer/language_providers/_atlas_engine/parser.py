@@ -29,8 +29,11 @@ class ParseConfig:
 
     terminators: tuple[str, ...] = ("$",)
     strict: bool = False
+    separate_flagged_comments: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.separate_flagged_comments, bool):
+            raise ValueError("separate_flagged_comments must be a boolean")
         if not isinstance(self.strict, bool):
             raise ValueError("strict must be a boolean")
         if not self.terminators or any(not isinstance(t, str) or not t for t in self.terminators):
@@ -154,6 +157,13 @@ def parse_tokens(tokens: LexResult, *, config: ParseConfig | None = None) -> Par
 
     for token in tokens.tokens[:-1]:
         pending.append(token)
+        # In the 1995 profile C/B commentary owns its terminating dollar.
+        # Retain it as a separate source envelope before the next statement.
+        if (options.separate_flagged_comments and token.kind == TokenKind.COMMENT
+                and token.lexeme.endswith("$")):
+            add_statement(pending, None)
+            pending = []
+            continue
         if (token.kind in (TokenKind.PUNCTUATION, TokenKind.OPERATOR)
                 and token.lexeme in ("$", ";") and token.lexeme not in terminators):
             alternatives.setdefault(token.lexeme, token)

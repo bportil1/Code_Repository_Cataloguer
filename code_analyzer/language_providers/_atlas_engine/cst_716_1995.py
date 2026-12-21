@@ -88,6 +88,8 @@ def build_cst(parsed):
                          if r.span.start.offset >= statement.span.start.offset
                          and r.span.end.offset <= statement.span.end.offset), None)
         if relevant is not None:
+            if relevant.kind in ("comment", "branch_comment"):
+                rendered["terminated"] = relevant.terminated
             rendered["kind"] = ("comment_statement" if relevant.kind == "comment"
                                 else "branch_comment_statement" if relevant.kind == "branch_comment"
                                 else "statement")

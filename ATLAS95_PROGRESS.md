@@ -180,3 +180,52 @@ is consequently not recognized, and must be corrected in the lexer/parser
 integration rather than silently hidden. This is not complete preamble/procedural grammar, cross-file pairing,
 semantic scope, or IEEE conformance. Synthetic tests and focused regression
 recorded separately. Next: ATLAS95-10 preamble structure.
+
+## ATLAS95-10 — main preamble structure and comment boundaries
+
+Status: provisional program/module preamble grouping implemented for §§6.1.1–6.1.2,
+formal lines 58–73. Ordered head candidates cover INCLUDE (program only),
+EXTEND, REQUIRE, ESTABLISH, then the shared DEFINE/DECLARE/IDENTIFY group.
+The AST exposes preamble containers, candidate statements and source-spanned
+keyword children. Ordering observations are warnings until full statement
+productions are available. Empty module preambles are represented explicitly.
+A DEFINE candidate stops grouping because its body may be a multi-statement
+structure. Procedure pairing and local preambles (§6.2) remain pending.
+
+The 1995 parser now separates terminated C/B commentary envelopes before the
+following executable statement. This corrects boundary pairing after comments
+with LF and CRLF line endings. Parser statement counts now include separately
+retained commentary envelopes in this profile. The CST remains lossless and
+B commentary remains distinct from C commentary.
+
+These are head-based structural candidates. Statement bodies, local scope,
+declaration attributes, complete formal grammar and semantics remain unverified.
+The 1989 and generic profiles retain their default segmentation. Focused synthetic
+tests cover grouping, ordering, empty preambles, DEFINE deferral, source spans
+and comment boundaries. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-11 declarations and data types.
+
+## ATLAS95-11 — declarations and data types
+
+Status: partial §6.3 / §18.6.3 syntax implemented. Supported DECLARE
+CONSTANT, TYPE and VARIABLE forms produce source-spanned binding, label, type,
+attribute and initializer nodes. Multiple bindings and variable names are
+represented separately. The subset includes scalar and predeclared types,
+named type references, enumeration and simple connection lists, subranges,
+arrays, strings, records and files. Nested and repeated initializers are
+represented structurally.
+
+The formal-grammar artifact records subset recognition and retains a reason
+when a DECLARE shape is unsupported. Unsupported or incomplete declarations
+remain opaque in the AST. The CST remains the source reconstruction authority.
+Declaration nodes retain their preamble parent when grouped there.
+
+This pass does not resolve identifiers, validate scope or GLOBAL/EXTERNAL
+relationships, check type compatibility, evaluate initializers or establish
+full §6.3 conformance. Complex connection names and additional constant forms
+remain pending. Local procedure preambles depend on procedure structure work.
+The coverage ledger remains at zero fully verified productions.
+
+Focused synthetic tests cover supported forms, malformed and unsupported
+shapes, nested types, source spans, JSON export and separate unit parents.
+Browser/PAH acceptance remains unverified. Next: ATLAS95-12 procedure definitions.

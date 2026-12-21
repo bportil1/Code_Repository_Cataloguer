@@ -31,7 +31,7 @@ class FlaggedCommentary1995(unittest.TestCase):
         self.assertEqual(comments[0].span.end.column, len("next row, $")+1)
         parsed = parse_source(src, config=self.cfg.parser, lexer_config=self.cfg.lexer)
         self.assertEqual(parsed.to_source(), src)
-        self.assertEqual(len(parsed.statements), 1)
+        self.assertEqual(len(parsed.statements), 2)
 
     def test_branch_comment_is_distinct_flag_with_preserved_text(self):
         src = "B from alternate branch $\n 123456 FINISH $\n"
@@ -39,7 +39,7 @@ class FlaggedCommentary1995(unittest.TestCase):
         self.assertEqual([t.lexeme for t in tokens if t.kind.value == "flag"], ["B"])
         self.assertEqual([t.lexeme for t in tokens if t.kind.value == "comment"], [" from alternate branch $"])
         self.assertEqual([t.kind.value for t in tokens[:2]], ["flag", "comment"])
-        self.assertEqual(analyze_source(src, config=self.cfg).to_dict()["summary"]["statement_count"], 1)
+        self.assertEqual(analyze_source(src, config=self.cfg).to_dict()["summary"]["statement_count"], 2)
 
     def test_adjacent_comments_and_executable_token_not_comment(self):
         src = "C first $\nC second $\n 100001 CALCULATE, C $\n"

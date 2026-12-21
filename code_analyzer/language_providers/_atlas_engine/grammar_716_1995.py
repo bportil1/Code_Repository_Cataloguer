@@ -1,8 +1,8 @@
 """Edition-isolated, source-anchored formal-production matching for IEEE 716-1995.
 
 ATLAS95-06 supplies a deterministic grammar *framework*, not a complete grammar.
-Currently registered productions are the four unit boundary statements of
-§18.6.2 (formal lines 34–52). Other families remain unimplemented. Matching
+The four unit boundary shapes of §18.6.2 and a separate DECLARE subset
+of §18.6.3 are recognized. Other families remain unimplemented. Matching
 is exact against significant lexemes; no generic/1989 grammar fallback occurs.
 Only structurally matched and fully consumed productions produce evidence.
 """
@@ -130,7 +130,12 @@ def inspect_grammar(parsed):
             continue
         # A source statement starts with the one-column flag and a six-column
         # number. Do not infer field positions from the token list.
-        field_end = stmt.span.start.offset + 7
+        first = tokens[0].span.start.offset
+        # Locate the fixed fields on the physical line, independently of
+        # leading blank lines and commentary envelopes.
+        prefix = stmt.text[:max(0, first - stmt.span.start.offset)]
+        line_start = stmt.span.start.offset + max(prefix.rfind("\n"), prefix.rfind("\r")) + 1 if ("\n" in prefix or "\r" in prefix) else stmt.span.start.offset
+        field_end = line_start + 7
         body = tuple(t for t in tokens if t.span.start.offset >= field_end)
         if not body:
             continue
@@ -151,9 +156,22 @@ def inspect_grammar(parsed):
             # A boundary-looking source must not be silently considered valid.
             if body[0].lexeme in ("BEGIN", "TERMINATE"):
                 record["status"] = "unrecognized_boundary_shape"
+        if body[0].lexeme == "DECLARE" and stmt.terminator is not None:
+            import re
+            relative = line_start - stmt.span.start.offset
+            header = stmt.text[relative:relative + 7]
+            if re.fullmatch(r"[ E](?:[0-9]{6}| {4}[0-9]{2}| {6})", header):
+                from .declarations_716_1995 import parse_declaration
+                tree, reason = parse_declaration(body)
+                if tree is not None:
+                    record.update(status="declaration_subset_recognized_not_conformance",
+                                  production="declare-statement", reference="6.3",
+                                  formal_lines="78–146", declaration_tree=tree)
+                else:
+                    record.update(status="declaration_subset_unrecognized", declaration_reason=reason)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
-            "status": "partial_boundary_productions_not_conformance",
+            "status": "partial_productions_not_conformance",
             "edition": "ieee-716-1995",
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
