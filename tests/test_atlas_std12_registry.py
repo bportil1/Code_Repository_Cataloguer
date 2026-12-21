@@ -18,18 +18,18 @@ SOURCE = " 100000 BEGIN, ATLAS PROGRAM 'P' $\n 100001 FINISH $\n 999999 TERMINAT
 def test_catalog_separates_executable_from_planned_and_is_fresh():
     catalog = registry.standard_catalog()
     assert catalog['schema'] == 'code-analyzer.atlas.standard-profiles@1'
-    assert [x['id'] for x in catalog['profiles']] == [PROFILE]
-    assert catalog['profiles'][0]['profile_revision'] == 11
+    assert {x['id'] for x in catalog['profiles']} == {PROFILE, 'ieee-716-1995'}
+    assert next(x for x in catalog['profiles'] if x['id'] == PROFILE)['profile_revision'] == 11
     assert catalog['profiles'][0]['selectable'] is True
     assert all(not x['selectable'] and x['status'] == 'not_implemented' for x in catalog['planned'])
-    assert {x['id'] for x in catalog['planned']} == {'ieee-716-1995', 'ieee-716-1985', 'ieee-416-1984'}
+    assert {x['id'] for x in catalog['planned']} == {'ieee-716-1985', 'ieee-416-1984'}
     catalog['profiles'][0]['limitations'].clear()
     assert registry.standard_catalog()['profiles'][0]['limitations']
     with pytest.raises(TypeError):
         registry.STANDARD_PROFILES['new'] = registry.STANDARD_PROFILES[PROFILE]
 
 
-@pytest.mark.parametrize('profile', ['ieee-716-1995', 'ieee-716-1985', 'ieee-416-1984', 'unknown', '../lexer', 'IEEE-716-1989'])
+@pytest.mark.parametrize('profile', ['ieee-716-1985', 'ieee-416-1984', 'unknown', '../lexer', 'IEEE-716-1989'])
 def test_unsupported_profiles_fail_closed(profile):
     with pytest.raises(ValueError):
         analysis_config_from_dialect({'profile': profile})
@@ -74,7 +74,7 @@ def test_selector_derived_from_registry_and_escapes_metadata(monkeypatch):
     template = (Path(__file__).parents[1] / 'code_analyzer/web/templates/report.html').read_text()
     rendered = render_standard_profile_options(template)
     assert 'value="ieee-716-1989" data-standard-profile="true"' in rendered
-    assert 'value="ieee-716-1995"' not in rendered
+    assert 'value="ieee-716-1995" data-standard-profile="true" selected' in rendered
     monkeypatch.setattr(ui, 'standard_catalog', lambda: {'profiles': [
         {'id': 'test"<', 'label': '<tag>', 'selectable': True},
         {'id': 'disabled', 'label': 'Unavailable', 'selectable': False}]})
@@ -91,14 +91,14 @@ def test_local_catalog_api_and_analysis_rejects_planned(tmp_path):
     (tmp_path / 'trial.as').write_text(SOURCE)
     with create_app(tmp_path).test_client() as client:
         assert client.get('/api/atlas/standard-profiles').get_json() == registry.standard_catalog()
-        assert client.post('/api/atlas/analyze', json={'path': 'trial.as', 'dialect': {'profile': 'ieee-716-1995'}}).status_code == 400
+        assert client.post('/api/atlas/analyze', json={'path': 'trial.as', 'dialect': {'profile': 'ieee-716-1985'}}).status_code == 400
         response = client.post('/api/atlas/analyze', json={'path': 'trial.as', 'dialect': {'profile': PROFILE}})
         assert response.status_code == 200
         assert 'control_flow_view' in response.get_json()
         page = client.get('/')
         assert page.status_code == 200
         assert b'value="ieee-716-1989" data-standard-profile="true"' in page.data
-        assert b'value="ieee-716-1995"' not in page.data
+        assert b'value="ieee-716-1995" data-standard-profile="true" selected' in page.data
 
 
 def test_independent_adapter_can_register_without_1989_fallback(monkeypatch, tmp_path):

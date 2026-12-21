@@ -1,0 +1,52 @@
+"""Independent 1995 edition adapter. Grammar and semantic passes are pending."""
+from .coverage_716_1995 import coverage_ledger
+from .hierarchy import SyntaxHierarchy
+
+
+class Bootstrap1995Hierarchy(SyntaxHierarchy):
+    """Expose lexical structure honestly until typed productions are available."""
+
+    def to_dict(self):
+        return {**super().to_dict(), "basis": "ieee716_1995_lexical_bootstrap",
+                "limitations": ["Lexical nodes only. Typed grammar and semantic analysis are pending."]}
+
+
+class IEEE1995Backend:
+    def metadata(self, profile):
+        return {"id": profile.profile_id, "reference": profile.reference,
+                "profile_revision": profile.revision,
+                "status": "lexical_bootstrap_not_conformance",
+                "precedence_reference": "§2.2",
+                "precedence": ["formal syntax", "rules and descriptions",
+                               "syntax diagrams", "notes and examples"],
+                "limitations": ["Partial source-preserving lexical bootstrap (§§3.2, 15.3)",
+                                "Statement productions, typed AST and semantic analysis pending",
+                                "No 1989 grammar or control-flow fallback"]}
+
+    def scanner(self, source, options):
+        from .lexer_716_1995 import Standard1995Scanner
+        return Standard1995Scanner(source, options)
+
+    def inventory(self, profile_id):
+        return [{"family": r["rule"], "status": r["status"], "source_evidence": {
+            "reference": "IEEE Std 716-1995", "sections": r["section"],
+            "formal_line": r["formal_line"], "basis": "rule_locator_only"}}
+            for r in coverage_ledger()["rows"]]
+
+    def details(self, parsed, profile_id):
+        return {"standard_coverage_ledger": coverage_ledger()}, ()
+
+    def project_syntax(self, lexical, evidence):
+        return Bootstrap1995Hierarchy(lexical.nodes, lexical.diagnostics)
+
+    def graph_evidence(self, evidence):
+        return (), ()
+
+    def flow(self, artifact, source_revision):
+        return None
+
+    def group_policy(self):
+        return "disabled"
+
+    def resolve_group(self, files, *, complete):
+        raise ValueError("1995 cross-file resolution is not implemented")

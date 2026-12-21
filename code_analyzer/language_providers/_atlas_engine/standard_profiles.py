@@ -15,6 +15,9 @@ from .lexer import LexerConfig
 from .tokens import TokenKind, SourceSpan
 
 IEEE_716_1989 = "ieee-716-1989"
+IEEE_716_1995 = "ieee-716-1995"
+
+from .standard_716_1995 import IEEE1995Backend
 
 
 class StandardBackend(Protocol):
@@ -113,6 +116,8 @@ class StandardProfile:
 
 
 STANDARD_PROFILES = MappingProxyType({
+    IEEE_716_1995: StandardProfile(IEEE_716_1995, "IEEE Std 716-1995, C/ATLAS Test Language", 1, ("$",),
+                                   "IEEE 716-1995 — lexical bootstrap", IEEE1995Backend()),
     IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 11, ("$",),
                                    "IEEE 716-1989 — partial standard profile", _IEEE1989Backend()),
 })
@@ -120,7 +125,6 @@ STANDARD_PROFILES = MappingProxyType({
 # Research targets only: no grammar, executable adapter or implied compatibility.
 # A future edition requires an authoritative specification and reviewed fixtures.
 _PLANNED = (
-    ("ieee-716-1995", "IEEE 716-1995"),
     ("ieee-716-1985", "IEEE 716-1985"),
     ("ieee-416-1984", "IEEE 416-1984"),
 )

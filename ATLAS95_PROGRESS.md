@@ -45,3 +45,15 @@ no 1989 evidence is inherited. Header extraction is not proof of completeness:
 reconcile against clause 18.7 and review individual productions, dependencies,
 semantic restrictions and positive/negative fixtures before marking verified.
 Clause 2.2 precedence applies. No runtime dialect changes. Next: ATLAS95-02.
+
+## ATLAS95-02 — dialect architecture
+
+Status: separate 1995 lexical bootstrap implemented; grammar and semantic
+passes pending. The web selector defaults to the explicitly partial 1995
+profile. The Python API retains its generic default for compatibility.
+The 1989 and generic profiles remain independently selectable. The 1995
+backend does not inherit 1989 grammar, flow or cross-file resolution.
+Initial column-one C/B commentary is preserved, with B flag retained
+lexically. Full flag association, statement layout, recovery and lexical
+verification remain in ATLAS95-03–05. No typed AST or conformance claim.
+Next: ATLAS95-03 — comment recognition and boundary verification.

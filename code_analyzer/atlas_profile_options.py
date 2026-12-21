@@ -1,5 +1,6 @@
 """Render local, registered standard editions in the existing dialect selector."""
 from html import escape
+from code_analyzer.language_providers._atlas_engine.standard_profiles import IEEE_716_1995
 
 from code_analyzer.language_providers._atlas_engine.standard_profiles import standard_catalog
 
@@ -18,7 +19,8 @@ def render_standard_profile_options(template: str) -> str:
         raise ValueError('ATLAS standard selector markers out of order')
     catalog = standard_catalog()
     options = '\n'.join(
-        f'              <option value="{escape(row["id"], quote=True)}" data-standard-profile="true">'
+        f'              <option value="{escape(row["id"], quote=True)}" data-standard-profile="true"'
+        + (' selected' if row["id"] == IEEE_716_1995 else '') + '>'
         f'{escape(row["label"])}</option>'
         for row in catalog['profiles'] if row['selectable']
     )

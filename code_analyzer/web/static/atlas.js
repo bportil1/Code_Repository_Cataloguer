@@ -1393,7 +1393,7 @@
       const stats = artifact.structural_ast.summary;
       addLine(summary, "Detailed AST nodes", stats.node_count);
       if (stats.standard_envelope_count !== undefined) {
-        addLine(summary, "AST basis", "IEEE 716-1989 partial grammar envelopes; lexical payloads");
+        addLine(summary, "AST basis", artifact.structural_ast.basis);
         addLine(summary, "Standard envelopes", stats.standard_envelope_count);
         for (const [status, count] of Object.entries(stats.standard_envelope_statuses)) {
           addLine(summary, `Envelope: ${status}`, count);

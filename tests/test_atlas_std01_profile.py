@@ -53,7 +53,7 @@ def test_reject_generic_overrides(override):
 
 def test_no_implicit_fallback_and_config_consistency():
     with pytest.raises(ValueError):
-        analysis_config_from_dialect({'profile':'ieee-716-1995'})
+        analysis_config_from_dialect({'profile':'ieee-716-1985'})
     with pytest.raises(ValueError):
         replace(analysis_config_from_dialect(), standard_profile=PROFILE['profile'])
     assert analysis_config_from_dialect({**PROFILE, 'strict':True}).parser.strict
