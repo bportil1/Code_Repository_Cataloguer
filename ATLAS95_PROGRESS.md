@@ -57,3 +57,22 @@ Initial column-one C/B commentary is preserved, with B flag retained
 lexically. Full flag association, statement layout, recovery and lexical
 verification remain in ATLAS95-03–05. No typed AST or conformance claim.
 Next: ATLAS95-03 — comment recognition and boundary verification.
+
+## ATLAS95-03 — flagged commentary and boundaries
+
+Status: incremental scanner correction and synthetic regression delivered;
+ATLAS95-04 fixed-field/flag-target semantic verification remains pending.
+IEEE 716-1995 §15.3.2.4 distinguishes flag-column C commentary (ignored in
+translation) from standalone B branch-destination flags with commentary; the
+B flag must be retained for subsequent control-flow analysis, not silently
+discarded. The scanner consumes a C/B commentary statement atomically to its
+first dollar terminator, including physical newlines; only B is represented as
+a separate flag token. Missing terminators produce a full-span lexical error.
+Comments inside an executing statement are not inferred from their spelling.
+Tests cover LF/CRLF, multi-line comments, source offsets, B identity, stacked
+C comments, false-positive prevention, missing terminators and premature '$'.
+
+This phase does NOT claim to validate the following statement number/verb for B,
+flag stacking, full fixed-field grammar, or typed AST. Those are subsequent
+sprints. No 1989/generic/Python behavior is changed.
+Next: ATLAS95-04 statement fields and boundary recognition.

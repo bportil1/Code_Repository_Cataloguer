@@ -1,7 +1,10 @@
-"""Conservative 1995 lexical bootstrap. Full lexical productions remain pending.
+"""1995 flagged-comment scanner (§15.3.2), within the partial lexical bootstrap.
 
-Only flag-column commentary is special here. Preserve all source and report
-unclassified input. This scanner does not validate statement grammar.
+C-commentary is a single atomic trivia token. A B flag is preserved separately
+from its commentary because its branch-destination meaning is NOT trivia.
+Source, including physical newlines and dollar delimiters, round-trips exactly.
+This is not a grammar validator; fixed fields and branch-target checking follow
+in ATLAS95-04 and the control/semantic sprints.
 """
 import re
 
@@ -16,6 +19,30 @@ _OPERATORS = frozenset("+-*/=<>!&|^~%")
 
 class Standard1995Scanner(_Scanner):
     """Source-preserving bootstrap scanner, not a complete IEEE lexer."""
+
+    def flagged_commentary(self, flag: str) -> None:
+        """Consume flag-column C/B statement through its FIRST dollar terminator.
+
+        These statements are not quoted expressions: an apostrophe has no
+        special protective role, and physical newlines may occur in commentary.
+        A missing '$' is a lexical error, not permission to interpret words in
+        the commentary as executable tokens. B remains a separate flag token.
+        """
+        start = self.index
+        close = self.source.find("$", start + 1)
+        end = len(self.source) if close < 0 else close + 1
+        if flag == "B":
+            self.emit(TokenKind.FLAG, start + 1)
+            if self.index < end:
+                self.emit(TokenKind.COMMENT, end)
+            span = SourceSpan(self.tokens[-2].span.start, self.tokens[-1].span.end)
+        else:
+            self.emit(TokenKind.COMMENT, end)
+            span = self.tokens[-1].span
+        if close < 0:
+            self.diagnostics.append(LexDiagnostic(
+                "IEEE1995_UNTERMINATED_COMMENTARY", "error",
+                "Flagged commentary has no dollar terminator (§15.3.2.4)", span))
 
     def scan(self):
         text, size = self.source, len(self.source)
@@ -32,24 +59,9 @@ class Standard1995Scanner(_Scanner):
                 self.emit(TokenKind.WHITESPACE, end)
                 continue
             if between_statements and self.column == 1 and ch in "BC":
-                end = text.find("$", i + 1)
-                if end == -1:
-                    end = size
-                    issue = True
-                else:
-                    end += 1
-                    issue = False
-                if ch == "B":
-                    # Retain the branch flag separately from its commentary.
-                    self.emit(TokenKind.FLAG, i + 1)
-                    if self.index < end:
-                        self.emit(TokenKind.COMMENT, end)
-                else:
-                    self.emit(TokenKind.COMMENT, end)
-                if issue:
-                    self.diagnostics.append(LexDiagnostic("IEEE1995_UNTERMINATED_COMMENTARY", "error",
-                                    "Flagged commentary has no dollar terminator (§15.3.2)",
-                                    self.tokens[-1].span))
+                self.flagged_commentary(ch)
+                # A complete C or B statement does not begin an executable
+                # statement. The next flag must start at physical column one.
                 continue
             if between_statements and self.column == 1 and ch == "E":
                 self.emit(TokenKind.FLAG, i + 1)
