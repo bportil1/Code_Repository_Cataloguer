@@ -37,8 +37,9 @@ def statement_head(statement):
     return body[0] if body and body[0].kind == TokenKind.IDENTIFIER else None
 
 
-def group_preambles(nodes, parsed, positions, add, diagnostics):
+def group_preambles(nodes, parsed, positions, add, diagnostics, records=None):
     """Reparent contiguous candidate envelopes under their unit container."""
+    records = records or {}
     by_statement = {f"stmt-{i:06d}": stmt for i, stmt in enumerate(parsed.statements, 1)}
     by_parent = {}
     for node in nodes:
@@ -78,7 +79,7 @@ def group_preambles(nodes, parsed, positions, add, diagnostics):
                     "span": child["span"]})
             phase = max(phase, next_phase)
             candidates.append((child, token))
-            if head == "DEFINE" and child["kind"] != "define_procedure_structure":
+            if head == "DEFINE" and child["kind"] != "define_procedure_structure" and not records.get(child.get("statement_id"), {}).get("signal_tree"):
                 # DEFINE can introduce a multi-statement structure. Do not
                 # classify its body or subsequent declarations prematurely.
                 blocked = True

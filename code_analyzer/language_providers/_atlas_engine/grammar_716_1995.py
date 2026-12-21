@@ -193,6 +193,13 @@ def inspect_grammar(parsed):
                                   production=tree["kind"].replace("_", "-"),
                                   reference="6.8" if body[0].lexeme == "INCLUDE" else "6.7",
                                   requirement_tree=tree)
+        if body[0].lexeme == "DEFINE" and stmt.terminator is not None and not record.get("procedure_tree"):
+            from .signals_716_1995 import parse_signal
+            tree = parse_signal(body)
+            if tree:
+                record.update(status="signal_fields_candidate_not_conformance",
+                              production="define-signal-statement", reference="6.5",
+                              formal_lines="157–170", signal_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -200,6 +207,7 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "define-signal-statement", "reference": "6.5", "formal_lines": "157–170"},
                 {"name": "include-statement", "reference": "6.8", "formal_lines": "222–226"},
                 {"name": "require-statement", "reference": "6.7", "formal_lines": "197–220"},
                 {"name": "declare-statement", "reference": "6.3", "formal_lines": "78–146"},

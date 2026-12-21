@@ -268,3 +268,12 @@ pending. No external files are opened by this pass. Focused synthetic tests
 cover supported forms and unsupported suffix recovery. Full conformance and
 browser/PAH acceptance remain unverified.
 Next: ATLAS95-14 signal definitions.
+
+## ATLAS95-14 — signal definitions
+
+Partial §6.5 DEFINE signal field envelopes and empty-parenthesis placeholders
+are projected with source spans. Recognized definitions allow main preamble
+grouping to continue. Field grammar, dimensions, connections, substitution and
+semantic validation remain pending. Unbalanced fields remain opaque.
+Focused synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-15 events and timers.
