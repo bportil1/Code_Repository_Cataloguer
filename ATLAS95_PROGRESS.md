@@ -277,3 +277,13 @@ grouping to continue. Field grammar, dimensions, connections, substitution and
 semantic validation remain pending. Unbalanced fields remain opaque.
 Focused synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-15 events and timers.
+
+## ATLAS95-15 — events and timers
+
+Partial IDENTIFY syntax for §§6.10–6.15 adds timer characteristic envelopes,
+manual intervention, occurrence counts, simple timer-based events, interval
+references and indicator bindings. Source spans and original CST are retained.
+Signal-based events, gate fields, complex time quantities, interval durations
+and timing semantics remain pending. Characteristic and dimension candidates
+are unvalidated. Focused synthetic tests pass. Browser/PAH acceptance remains
+unverified. Next: ATLAS95-16 digital configurations.
