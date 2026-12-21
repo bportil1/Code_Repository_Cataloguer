@@ -147,3 +147,19 @@ intentionally modified. Synthetic tests cover full text reconstruction,
 trivia, LF/CRLF, flagged commentary, grouped commas, incomplete statements,
 fixed-field metadata and backend export. Browser/PAH integration unverified.
 Next: ATLAS95-08 typed AST architecture.
+
+## ATLAS95-08 — typed AST contract and initial boundary nodes
+
+Status: partial implementation delivered. `typed_ast_716_1995.py` adds an
+edition-specific typed AST source, exported as `standard_typed_ast`. The four
+exact grammar-recognized BEGIN/TERMINATE PROGRAM/MODULE boundary shapes receive
+typed nodes, named source-span-backed capture children, and stable identities.
+Unsupported executable statements are explicit `unparsed_statement` opaque
+nodes; commentary remains in the lossless CST and is excluded from executable
+AST nodes. Existing shared `code-analyzer.syntax-tree@1` projection now uses
+this typed AST rather than the old per-token lexical hierarchy for the 1995
+profile. No inference from unknown statement syntax, 1989 fallback, scope,
+program/module block pairing, semantic analysis, control-flow or conformance
+claims. The AST is deliberately shallow until ATLAS95-09+ grammar families.
+Synthetic contract, capture span and negative tests added. Browser/PAH not
+verified. Next: ATLAS95-09 program and module structure.

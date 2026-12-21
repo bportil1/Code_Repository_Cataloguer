@@ -26,7 +26,7 @@ class Profile1995Tests(unittest.TestCase):
         artifact = analyze_source(source, config=self.config).to_dict()
         self.assertFalse(any(n["name"] == "comment" for n in artifact["structural_ast"]["nodes"]))
         self.assertEqual(artifact["summary"]["statement_count"], 1)
-        self.assertEqual(artifact["structural_ast"]["basis"], "ieee716_1995_lexical_bootstrap")
+        self.assertEqual(artifact["structural_ast"]["basis"], "ieee716_1995_partial_typed_ast")
 
     def test_edition_is_independent_and_partial(self):
         source = " 100001 FINISH $\n"

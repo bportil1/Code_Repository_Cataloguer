@@ -1,4 +1,4 @@
-"""Independent 1995 edition adapter. Grammar and semantic passes are pending."""
+"""Independent 1995 edition adapter with partial typed syntax; semantics pending."""
 from .coverage_716_1995 import coverage_ledger
 from .hierarchy import SyntaxHierarchy
 
@@ -21,7 +21,7 @@ class IEEE1995Backend:
                                "syntax diagrams", "notes and examples"],
                 "limitations": ["Partial source-preserving lexical bootstrap (§§3.2, 15.3)",
                                 "Only four boundary statement shapes recognized (§18.6.2); other productions pending",
-                                "Lossless CST available; typed AST and semantic analysis pending",
+                                "Lossless CST and partial typed AST available; semantic analysis pending",
                                 "No 1989 grammar or control-flow fallback"]}
 
     def scanner(self, source, options):
@@ -37,12 +37,17 @@ class IEEE1995Backend:
     def details(self, parsed, profile_id):
         from .grammar_716_1995 import inspect_grammar
         from .cst_716_1995 import build_cst
+        from .typed_ast_716_1995 import build_typed_ast
+        grammar = inspect_grammar(parsed)
+        cst = build_cst(parsed)
         return {"standard_coverage_ledger": coverage_ledger(),
-                "standard_formal_grammar": inspect_grammar(parsed),
-                "standard_concrete_syntax": build_cst(parsed)}, ()
+                "standard_formal_grammar": grammar,
+                "standard_concrete_syntax": cst,
+                "standard_typed_ast": build_typed_ast(parsed, grammar, cst)}, ()
 
     def project_syntax(self, lexical, evidence):
-        return Bootstrap1995Hierarchy(lexical.nodes, lexical.diagnostics)
+        from .typed_ast_716_1995 import project_typed_syntax
+        return project_typed_syntax(lexical, evidence)
 
     def graph_evidence(self, evidence):
         return (), ()
