@@ -34,3 +34,14 @@ The 1989 comment token is not a dedicated comment node in the hierarchy.
 Baseline focused tests: 30 passed, 1 skipped (STD02, STD07, STD12).
 No live browser, PAH integration, real-source or 1995 conformance verification.
 Next: ATLAS95-01 production inventory and coverage ledger.
+
+## ATLAS95-01 — formal rule inventory
+
+Status: initial inventory delivered; independent review pending. Extracted 426
+unique rule headers from clause 18.6 (printed pages 468–518, numbered syntax
+lines 1–2687), spanning all 21 subsections. The separate 1995 ledger records
+rule names and source locators only, not grammar bodies. All rows start pending;
+no 1989 evidence is inherited. Header extraction is not proof of completeness:
+reconcile against clause 18.7 and review individual productions, dependencies,
+semantic restrictions and positive/negative fixtures before marking verified.
+Clause 2.2 precedence applies. No runtime dialect changes. Next: ATLAS95-02.
