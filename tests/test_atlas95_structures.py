@@ -33,8 +33,11 @@ class StructureTests(unittest.TestCase):
         unit = next(n for n in ast["nodes"] if n["kind"] == "program_structure")
         self.assertEqual(src.strip('\n'), src[unit["span"]["start"]["offset"]:unit["span"]["end"]["offset"]].strip('\n'))
         children = [n for n in ast["nodes"] if n["parent_id"] == unit["id"]]
-        self.assertEqual(["program_boundary", "unparsed_statement", "program_boundary"],
+        self.assertEqual(["program_boundary", "main_procedural_structure", "program_boundary"],
                          [n["kind"] for n in children])
+        procedural = children[1]
+        self.assertEqual(["unparsed_statement"], [n["kind"] for n in ast["nodes"]
+                                                  if n["parent_id"] == procedural["id"]])
         self.assertTrue(unit["fields"]["paired"])
         self.assertEqual([], ast["structural_diagnostics"])
         self.assertTrue(all(n["parent_id"] is None or

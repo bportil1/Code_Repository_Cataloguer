@@ -195,6 +195,8 @@ def build_typed_ast(parsed, grammar, cst):
     group_digital(nodes, records, positions, add, diagnostics)
     from .complex_signals_716_1995 import group_complex
     group_complex(nodes, records, positions, add, diagnostics)
+    from .procedural_716_1995 import group_main_procedures
+    group_main_procedures(nodes, parsed, positions, add)
 
     summary = {"node_count": len(nodes),
                "node_kinds": dict(sorted(Counter(n["kind"] for n in nodes).items())),

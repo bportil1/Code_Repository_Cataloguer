@@ -314,3 +314,13 @@ are paired contextually and mismatches diagnosed. Detailed field grammar,
 function semantics and reference resolution remain pending. Focused synthetic
 tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-19 procedural structure.
+
+## ATLAS95-19 — procedural structure
+
+Partial §7 main procedural containers are projected for program and procedure
+bodies. Recognized leading verbs annotate candidate statement families.
+Opaque statements remain visible after the first recognized procedural head.
+Detailed statement grammar, nested control structures and execution order
+remain pending. Family labels are provisional where verbs are ambiguous.
+Focused synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-20 expressions and calculations.
