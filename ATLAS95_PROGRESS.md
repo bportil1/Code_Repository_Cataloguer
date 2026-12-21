@@ -107,3 +107,24 @@ sprint does not confer semantic validity on any statement. 1989/generic/Python
 paths are unchanged. Synthetic tests validate round-trip fidelity, diagnostics,
 line/offset preservation and non-regression against prior ATLAS95 work.
 Next: ATLAS95-06 formal grammar infrastructure.
+
+## ATLAS95-06 — formal grammar infrastructure (partial)
+
+Status: delivered on reconstructed ATLAS95-05 baseline. A dedicated
+`grammar_716_1995.py` implements source-anchored terminal, sequence, ordered
+alternative, and optional matching. Four explicitly registered §18.6.2 unit
+boundary productions (formal lines 34–52) are matched only when the complete
+significant statement is consumed; program-name is optional, module-name
+required. Matches preserve named source spans, rule identity, section and
+formal-line provenance. The 1995 backend exports `standard_formal_grammar`
+evidence; unknown statements remain `production_pending`, unmatched boundary
+shapes are not silently accepted, and no 1989/generic fallback occurs.
+
+This is a foundation, NOT full IEEE 716-1995 grammatical validation. Fixed
+field validity, semantic unit pairing, name constraints, full expressions,
+recursive/repeated rules, formal-rule completeness, CST and typed AST are
+not asserted. The 426-row grammar coverage ledger remains at zero verified
+productions; shape matching is deliberately insufficient for verification.
+Existing Python, generic and 1989 paths are not intentionally altered.
+Focused synthetic tests and regression tests pass. Live UI/PAH unverified.
+Next: ATLAS95-07 lossless concrete syntax tree.

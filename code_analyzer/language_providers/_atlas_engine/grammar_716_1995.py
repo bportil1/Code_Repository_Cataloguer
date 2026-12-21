@@ -1,0 +1,160 @@
+"""Edition-isolated, source-anchored formal-production matching for IEEE 716-1995.
+
+ATLAS95-06 supplies a deterministic grammar *framework*, not a complete grammar.
+Currently registered productions are the four unit boundary statements of
+§18.6.2 (formal lines 34–52). Other families remain unimplemented. Matching
+is exact against significant lexemes; no generic/1989 grammar fallback occurs.
+Only structurally matched and fully consumed productions produce evidence.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+from .ast import GroupNode, TokenNode
+from .tokens import Token, TokenKind
+
+
+@dataclass(frozen=True)
+class Terminal:
+    lexeme: str | None = None
+    kind: TokenKind | None = None
+    capture: str | None = None
+
+    def matches(self, token: Token) -> bool:
+        return (self.lexeme is None or token.lexeme == self.lexeme) and (
+            self.kind is None or token.kind == self.kind)
+
+
+@dataclass(frozen=True)
+class OptionalPart:
+    part: object
+
+
+@dataclass(frozen=True)
+class Sequence:
+    parts: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class Alternatives:
+    parts: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class Production:
+    name: str
+    reference: str
+    formal_lines: str
+    expression: object
+
+
+@dataclass(frozen=True)
+class Match:
+    end: int
+    captures: tuple[tuple[str, Token], ...]
+
+
+def _match(part: object, tokens: tuple[Token, ...], at: int) -> Match | None:
+    """Left-to-right matching, no implicit recoveries or epsilon alternatives."""
+    if isinstance(part, Terminal):
+        if at >= len(tokens) or not part.matches(tokens[at]):
+            return None
+        return Match(at + 1, ((part.capture, tokens[at]),) if part.capture else ())
+    if isinstance(part, Sequence):
+        cursor, captured = at, ()
+        for item in part.parts:
+            result = _match(item, tokens, cursor)
+            if result is None:
+                return None
+            cursor, captured = result.end, captured + result.captures
+        return Match(cursor, captured)
+    if isinstance(part, Alternatives):
+        # Grammar authors must order overlapping alternatives explicitly.
+        for option in part.parts:
+            result = _match(option, tokens, at)
+            if result is not None:
+                return result
+        return None
+    if isinstance(part, OptionalPart):
+        return _match(part.part, tokens, at) or Match(at, ())
+    raise TypeError(f"Unknown grammar expression: {type(part).__name__}")
+
+
+def _boundary(action: str, noun: str, section: str, lines: str) -> Production:
+    # §18.6.2: fstatno is inspected separately by statement_716_1995.
+    # The syntax body is matched here against tokenized significant lexemes.
+    return Production(
+        f"{action.lower()}-atlas-{noun.lower()}-statement", section, lines,
+        Sequence((Terminal(action, TokenKind.IDENTIFIER),
+                  Terminal(",", TokenKind.PUNCTUATION),
+                  Terminal("ATLAS", TokenKind.IDENTIFIER),
+                  Terminal(noun, TokenKind.IDENTIFIER),
+                  (OptionalPart(Terminal(kind=TokenKind.STRING, capture="name"))
+                   if noun == "PROGRAM" else Terminal(kind=TokenKind.STRING, capture="name")),
+                  Terminal("$", TokenKind.PUNCTUATION))))
+
+
+BOUNDARY_PRODUCTIONS = (
+    _boundary("BEGIN", "PROGRAM", "4.1.1", "34–37"),
+    _boundary("TERMINATE", "PROGRAM", "4.1.2", "39–42"),
+    _boundary("BEGIN", "MODULE", "4.1.3", "44–47"),
+    _boundary("TERMINATE", "MODULE", "4.1.4", "49–52"),
+)
+
+
+def _flatten(elements):
+    for element in elements:
+        if isinstance(element, TokenNode):
+            yield element.token
+        elif isinstance(element, GroupNode):
+            yield element.opener
+            yield from _flatten(element.children)
+            if element.closer is not None:
+                yield element.closer
+
+
+def inspect_grammar(parsed):
+    """Produce JSON-safe 1995 production evidence, never a conformance claim.
+
+    Consumes the already parsed lossless source records; statement fields are
+    observed independently. Unsupported statements remain explicitly pending.
+    """
+    records = []
+    for index, stmt in enumerate(parsed.statements, 1):
+        # Do not make commentary into executable productions.
+        tokens = tuple(t for t in _flatten(stmt.elements) if t.kind not in (
+            TokenKind.WHITESPACE, TokenKind.NEWLINE, TokenKind.COMMENT, TokenKind.FLAG))
+        if stmt.terminator is not None:
+            tokens += (stmt.terminator,)
+        if not tokens:
+            continue
+        # A source statement starts with the one-column flag and a six-column
+        # number. Do not infer field positions from the token list.
+        field_end = stmt.span.start.offset + 7
+        body = tuple(t for t in tokens if t.span.start.offset >= field_end)
+        if not body:
+            continue
+        record = {"statement_id": f"stmt-{index:06d}",
+                  "status": "production_pending", "span": asdict(stmt.span)}
+        for production in BOUNDARY_PRODUCTIONS:
+            matched = _match(production.expression, body, 0)
+            if matched is not None and matched.end == len(body):
+                record.update({"status": "boundary_shape_recognized_not_conformance",
+                              "production": production.name,
+                              "reference": production.reference,
+                              "formal_lines": production.formal_lines,
+                              "captures": {name: {"lexeme": token.lexeme,
+                                                  "span": asdict(token.span)}
+                                           for name, token in matched.captures}})
+                break
+        else:
+            # A boundary-looking source must not be silently considered valid.
+            if body[0].lexeme in ("BEGIN", "TERMINATE"):
+                record["status"] = "unrecognized_boundary_shape"
+        records.append(record)
+    return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
+            "status": "partial_boundary_productions_not_conformance",
+            "edition": "ieee-716-1995",
+            "registered_productions": [{"name": p.name, "reference": p.reference,
+                                         "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
+            "statements": records}

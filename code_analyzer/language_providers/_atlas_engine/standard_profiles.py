@@ -117,7 +117,7 @@ class StandardProfile:
 
 STANDARD_PROFILES = MappingProxyType({
     IEEE_716_1995: StandardProfile(IEEE_716_1995, "IEEE Std 716-1995, C/ATLAS Test Language", 1, ("$",),
-                                   "IEEE 716-1995 — lexical bootstrap", IEEE1995Backend()),
+                                   "IEEE 716-1995 — partial grammar", IEEE1995Backend()),
     IEEE_716_1989: StandardProfile(IEEE_716_1989, "IEEE Std 716-1989, C/ATLAS Test Language", 11, ("$",),
                                    "IEEE 716-1989 — partial standard profile", _IEEE1989Backend()),
 })

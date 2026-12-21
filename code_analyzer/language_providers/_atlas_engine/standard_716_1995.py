@@ -15,12 +15,13 @@ class IEEE1995Backend:
     def metadata(self, profile):
         return {"id": profile.profile_id, "reference": profile.reference,
                 "profile_revision": profile.revision,
-                "status": "lexical_bootstrap_not_conformance",
+                "status": "partial_grammar_infrastructure_not_conformance",
                 "precedence_reference": "§2.2",
                 "precedence": ["formal syntax", "rules and descriptions",
                                "syntax diagrams", "notes and examples"],
                 "limitations": ["Partial source-preserving lexical bootstrap (§§3.2, 15.3)",
-                                "Statement productions, typed AST and semantic analysis pending",
+                                "Only four boundary statement shapes recognized (§18.6.2); other productions pending",
+                                "Typed AST and semantic analysis pending",
                                 "No 1989 grammar or control-flow fallback"]}
 
     def scanner(self, source, options):
@@ -34,7 +35,9 @@ class IEEE1995Backend:
             for r in coverage_ledger()["rows"]]
 
     def details(self, parsed, profile_id):
-        return {"standard_coverage_ledger": coverage_ledger()}, ()
+        from .grammar_716_1995 import inspect_grammar
+        return {"standard_coverage_ledger": coverage_ledger(),
+                "standard_formal_grammar": inspect_grammar(parsed)}, ()
 
     def project_syntax(self, lexical, evidence):
         return Bootstrap1995Hierarchy(lexical.nodes, lexical.diagnostics)
