@@ -76,3 +76,14 @@ This phase does NOT claim to validate the following statement number/verb for B,
 flag stacking, full fixed-field grammar, or typed AST. Those are subsequent
 sprints. No 1989/generic/Python behavior is changed.
 Next: ATLAS95-04 statement fields and boundary recognition.
+
+## ATLAS95-04 — statement-field projection and diagnostics
+
+Status: initial field lexer delivered. Edition-specific observations capture
+first-column flag, six-character statement number (full, step-only or blank),
+verb candidate, separator count, terminator, exact source span and comment
+statement type. Malformed fixed fields and missing termination receive explicit
+diagnostics; B commentary is tracked to its next executable destination.
+These are lexical observations, not grammar validation, step resolution,
+valid procedural placement or declaration/control semantics. No 1989, generic
+or Python behavior changes. Next: ATLAS95-05 language-component lexer.

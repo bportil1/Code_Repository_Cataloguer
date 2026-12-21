@@ -92,3 +92,7 @@ class Standard1995Scanner(_Scanner):
                           message="Character outside bootstrap lexical coverage")
         end = self.pos()
         self.tokens.append(Token(TokenKind.EOF, "", SourceSpan(end, end)))
+        from .statement_716_1995 import inspect_fields
+        from .tokens import LexResult
+        _, problems = inspect_fields(self.source, LexResult("<memory>", len(self.source), tuple(self.tokens), tuple(self.diagnostics)))
+        self.diagnostics.extend(problems)
