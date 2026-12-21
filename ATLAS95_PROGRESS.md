@@ -1,0 +1,36 @@
+# ATLAS95 progress ledger
+
+## ATLAS95-00 — baseline audit
+
+Status: audit delivered; no runtime behavior changed. Baseline: supplied
+Code_Repository_Cataloguer-main(2).zip, 2026-12-21. No remote access.
+
+| Component | Observed baseline | Rework disposition |
+|---|---|---|
+| web/templates/report.html; web/static/atlas.js | Generic dollar default | Change only when a usable 1995 backend exists |
+| _atlas_engine/standard_profiles.py | 1989 executable; 1995 planned/nonselectable | Keep registry; implement independent reviewed 1995 backend |
+| _atlas_engine/lexer.py | Generic configurable scanner | Preserve generic behavior |
+| _atlas_engine/lexer_716_1989.py | Column-one B/C commentary recognized between statements | Review against 1995 clauses 3.2, 15.3.2 and formal syntax; preserve distinct B semantics |
+| _atlas_engine/parser.py; hierarchy.py | Trivia omitted from significant syntax nodes; token and punctuation hierarchy | Preserve lossless source; add distinct CST and typed AST |
+| _atlas_engine/grammar_716_1989.py; control_716_1989.py | Partial outer and control envelopes | Review production by production |
+| _atlas_engine/syntax_716_1989.py | Envelope projection retains lexical payloads | Replace payload placeholders with grammar-derived nodes in new profile |
+| _atlas_engine/symbols_716_1989.py; operations_716_1989.py; transfers_716_1989.py | Partial candidate evidence | Retain as legacy; derive new semantic evidence from typed grammar |
+| _atlas_engine/coverage_716_1989.py | Section-level ledger, zero verified production rows | Create separate production-level 1995 ledger |
+| atlas_standard_flow.py; atlas_standard_group.py | Existing partial flow and group analysis | Reuse contracts, verify new semantics independently |
+| python_syntax.py | Native ast.parse and ast.iter_fields | Preserve; use as analytical parity reference |
+
+Paths above are relative to code_analyzer (engine and python_syntax.py under
+language_providers). The supplied 1995 standard clause 15.3.2.4 distinguishes
+C commentary from B branch destination commentary and requires flag placement
+in column one. Clause 18.6 is the formal syntax inventory; clause 2.2 governs
+precedence. Do not treat 1989 clause numbering or behavior as 1995 evidence.
+
+Synthetic reproduction: generic dollar mode emits individual comment words
+as identifiers and syntax nodes; explicit 1989 mode emits one comment token
+and excludes it from significant syntax. The existing 1989 AST still exposes
+lexical payloads. This reproduces a possible cause, not the user's live state.
+The 1989 comment token is not a dedicated comment node in the hierarchy.
+
+Baseline focused tests: 30 passed, 1 skipped (STD02, STD07, STD12).
+No live browser, PAH integration, real-source or 1995 conformance verification.
+Next: ATLAS95-01 production inventory and coverage ledger.
