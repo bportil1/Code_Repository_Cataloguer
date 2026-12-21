@@ -254,3 +254,17 @@ with zero fully verified productions.
 Synthetic tests cover source spans, parameter groups, local declarations,
 recovery and separate units. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-13 requirements and inclusion.
+
+## ATLAS95-13 — requirements and inclusion
+
+Status: partial §§6.7–6.8 syntax implemented. INCLUDE recognizes ATLAS and
+NON-ATLAS module names. Simple REQUIRE forms capture attributes, requirement
+labels, resource kind, characteristic candidates and noun words. Source spans
+and existing preamble parents are retained in the typed AST.
+
+Complex CONTROL, CAPABILITY, LIMIT and CNX fields remain opaque. Module loading,
+cross-file resolution, requirement matching and resource semantics remain
+pending. No external files are opened by this pass. Focused synthetic tests
+cover supported forms and unsupported suffix recovery. Full conformance and
+browser/PAH acceptance remain unverified.
+Next: ATLAS95-14 signal definitions.

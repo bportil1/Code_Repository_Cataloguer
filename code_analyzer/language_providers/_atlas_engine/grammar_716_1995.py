@@ -182,6 +182,17 @@ def inspect_grammar(parsed):
                                   reference={"define": "6.6.2", "end": "6.6.5", "leave": "6.6.4"}[tree["fields"]["action"]],
                                   formal_lines={"define": "177–183", "end": "193–195", "leave": "189–191"}[tree["fields"]["action"]],
                                   procedure_tree=tree)
+        if body[0].lexeme in ("INCLUDE", "REQUIRE") and stmt.terminator is not None:
+            import re
+            relative = line_start - stmt.span.start.offset
+            if re.fullmatch(r"[ E](?:[0-9]{6}| {4}[0-9]{2}| {6})", stmt.text[relative:relative+7]):
+                from .requirements_716_1995 import parse_requirement
+                tree = parse_requirement(body)
+                if tree:
+                    record.update(status="requirement_subset_recognized_not_conformance",
+                                  production=tree["kind"].replace("_", "-"),
+                                  reference="6.8" if body[0].lexeme == "INCLUDE" else "6.7",
+                                  requirement_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -189,6 +200,8 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "include-statement", "reference": "6.8", "formal_lines": "222–226"},
+                {"name": "require-statement", "reference": "6.7", "formal_lines": "197–220"},
                 {"name": "declare-statement", "reference": "6.3", "formal_lines": "78–146"},
                 {"name": "define-procedure-statement", "reference": "6.6.2", "formal_lines": "177–183"},
                 {"name": "leave-procedure-statement", "reference": "6.6.4", "formal_lines": "189–191"},

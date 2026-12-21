@@ -161,7 +161,8 @@ def build_typed_ast(parsed, grammar, cst):
     for node in list(nodes):
         record = records.get(node.get("statement_id"), {})
         procedure = node["fields"].get("project_procedure_tree", False)
-        tree = record.get("procedure_tree") if procedure else record.get("declaration_tree")
+        tree = (record.get("procedure_tree") if procedure else
+                record.get("declaration_tree") or record.get("requirement_tree"))
         if not tree or (not procedure and node["kind"] not in ("unparsed_statement", "preamble_statement_candidate")):
             continue
         node.update(kind=tree["kind"], name=tree["name"], status="partial_grammar",
