@@ -1,8 +1,7 @@
 """Source-anchored preamble candidates for IEEE 716-1995 §§6.1–6.2.
 
-This pass groups statement envelopes. It does not validate statement bodies,
-resolve names, or parse DEFINE structures. Local preambles require the
-procedure grammar and are deliberately deferred.
+This pass groups main preamble envelopes. Procedure structures are supplied
+by the procedure pass. Statement bodies and names require separate analysis.
 """
 import re
 
@@ -59,7 +58,7 @@ def group_preambles(nodes, parsed, positions, add, diagnostics):
         for child in children[children.index(begin) + 1:]:
             if child["kind"] in ("program_boundary", "module_boundary"):
                 break
-            if child["kind"] != "unparsed_statement":
+            if child["kind"] not in ("unparsed_statement", "define_procedure_structure"):
                 break
             stmt = by_statement.get(child.get("statement_id"))
             token = statement_head(stmt) if stmt else None
@@ -79,7 +78,7 @@ def group_preambles(nodes, parsed, positions, add, diagnostics):
                     "span": child["span"]})
             phase = max(phase, next_phase)
             candidates.append((child, token))
-            if head == "DEFINE":
+            if head == "DEFINE" and child["kind"] != "define_procedure_structure":
                 # DEFINE can introduce a multi-statement structure. Do not
                 # classify its body or subsequent declarations prematurely.
                 blocked = True
@@ -106,6 +105,8 @@ def group_preambles(nodes, parsed, positions, add, diagnostics):
             after[begin["id"]] = preamble
         for child, token in candidates:
             child["parent_id"] = preamble["id"]
+            if child["kind"] == "define_procedure_structure":
+                continue
             child["kind"] = "preamble_statement_candidate"
             child["name"] = token.lexeme
             child["status"] = "head_candidate_only"

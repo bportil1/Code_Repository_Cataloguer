@@ -20,8 +20,8 @@ class IEEE1995Backend:
                 "precedence": ["formal syntax", "rules and descriptions",
                                "syntax diagrams", "notes and examples"],
                 "limitations": ["Partial source-preserving lexical bootstrap (§§3.2, 15.3)",
-                                "Only four boundary statement shapes recognized (§18.6.2); other productions pending",
-                                "Lossless CST, unit containment, preamble candidates and partial DECLARE syntax available",
+                                "Partial boundary, declaration and procedure syntax; other productions pending",
+                                "Lossless CST, unit and procedure containment, preambles and partial DECLARE syntax available",
                                 "Type compatibility, scope and semantic analysis pending",
                                 "No 1989 grammar or control-flow fallback"]}
 

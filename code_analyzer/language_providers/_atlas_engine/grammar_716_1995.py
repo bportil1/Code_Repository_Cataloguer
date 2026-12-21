@@ -169,10 +169,28 @@ def inspect_grammar(parsed):
                                   formal_lines="78–146", declaration_tree=tree)
                 else:
                     record.update(status="declaration_subset_unrecognized", declaration_reason=reason)
+        if body[0].lexeme in ("DEFINE", "END", "LEAVE") and stmt.terminator is not None:
+            import re
+            relative = line_start - stmt.span.start.offset
+            header = stmt.text[relative:relative + 7]
+            if re.fullmatch(r"[ E](?:[0-9]{6}| {4}[0-9]{2}| {6})", header):
+                from .procedures_716_1995 import parse_procedure
+                tree, _ = parse_procedure(body)
+                if tree is not None:
+                    record.update(status="procedure_shape_candidate_not_conformance",
+                                  production=tree["kind"].replace("_", "-"),
+                                  reference={"define": "6.6.2", "end": "6.6.5", "leave": "6.6.4"}[tree["fields"]["action"]],
+                                  formal_lines={"define": "177–183", "end": "193–195", "leave": "189–191"}[tree["fields"]["action"]],
+                                  procedure_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
             "edition": "ieee-716-1995",
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
+            "partial_families": [
+                {"name": "declare-statement", "reference": "6.3", "formal_lines": "78–146"},
+                {"name": "define-procedure-statement", "reference": "6.6.2", "formal_lines": "177–183"},
+                {"name": "leave-procedure-statement", "reference": "6.6.4", "formal_lines": "189–191"},
+                {"name": "end-procedure-statement", "reference": "6.6.5", "formal_lines": "193–195"}],
             "statements": records}

@@ -149,7 +149,9 @@ def build_typed_ast(parsed, grammar, cst):
         active["container"]["span"] = positions.span(active["begin_offset"], len(source))
         active["container"]["navigation_span"] = active["container"]["span"]
 
+    from .procedures_716_1995 import group_procedures
     from .preamble_716_1995 import group_preambles
+    group_procedures(nodes, parsed, records, positions, add, diagnostics)
     group_preambles(nodes, parsed, positions, add, diagnostics)
 
     # Replace only fully consumed supported DECLARE shapes. The source
@@ -158,17 +160,18 @@ def build_typed_ast(parsed, grammar, cst):
     remove_ids = set()
     for node in list(nodes):
         record = records.get(node.get("statement_id"), {})
-        tree = record.get("declaration_tree")
-        if not tree or node["kind"] not in ("unparsed_statement", "preamble_statement_candidate"):
+        procedure = node["fields"].get("project_procedure_tree", False)
+        tree = record.get("procedure_tree") if procedure else record.get("declaration_tree")
+        if not tree or (not procedure and node["kind"] not in ("unparsed_statement", "preamble_statement_candidate")):
             continue
-        node.update(kind="declare_statement", name=tree["name"], status="partial_grammar",
+        node.update(kind=tree["kind"], name=tree["name"], status="partial_grammar",
                     span=tree["span"], navigation_span=tree["span"],
-                    fields={**tree["fields"], "production": "declare-statement",
+                    fields={**tree["fields"], "production": record.get("production", "declare-statement"),
                             "recognition": "supported_subset_only"})
         remove_ids.add(node["id"] + "-keyword")
         descendants = []
         def project(child, parent_id, field, index):
-            child_id = f"{node['id']}-decl-{len(descendants):06d}"
+            child_id = f"{node['id']}-{'proc' if procedure else 'decl'}-{len(descendants):06d}"
             projected = add(child_id, parent_id, child["kind"], child["name"], child["span"],
                             field, "partial_grammar", fields=child["fields"], field_index=index)
             nodes.pop()
@@ -190,6 +193,7 @@ def build_typed_ast(parsed, grammar, cst):
                "recognized_boundary_shapes": sum(n["kind"] in ("program_boundary", "module_boundary") for n in nodes),
                "opaque_statements": sum(n["kind"] == "unparsed_statement" for n in nodes),
                "declaration_statements": sum(n["kind"] == "declare_statement" for n in nodes),
+               "procedure_structures": sum(n["kind"] == "define_procedure_structure" for n in nodes),
                "grammar_validated": False, "semantics_verified": False,
                "structure_count": structure_count, "paired_units": paired_count,
                "structural_diagnostic_count": len(diagnostics)}
@@ -198,7 +202,7 @@ def build_typed_ast(parsed, grammar, cst):
             "root_ids": [root_id], "nodes": nodes, "summary": summary,
             "structural_diagnostics": diagnostics,
             "limitations": ["Boundary shapes, preamble candidates and a DECLARE syntax subset recognized",
-                            "Preamble grouping is provisional; DEFINE bodies, local preambles, full statement grammar and scope pending",
+                            "Preamble grouping is provisional; other DEFINE bodies, procedural grammar and scope pending",
                             "Declaration types and initializers are syntactic only; compatibility and scope are unverified",
                             "Opaque statements are not grammar-validated",
                             "Commentary and complete source retained in CST"]}
@@ -222,6 +226,7 @@ class Typed1995Hierarchy(SyntaxHierarchy):
                             "recognized_boundary_shapes": counts["program_boundary"] + counts["module_boundary"],
                             "opaque_statements": counts["unparsed_statement"],
                             "declaration_statements": counts["declare_statement"],
+                            "procedure_structures": counts["define_procedure_structure"],
                             "grammar_validated": False, "semantics_verified": False,
                             "structural_diagnostic_count": len(self.structural_diagnostics)}}
 

@@ -229,3 +229,28 @@ The coverage ledger remains at zero fully verified productions.
 Focused synthetic tests cover supported forms, malformed and unsupported
 shapes, nested types, source spans, JSON export and separate unit parents.
 Browser/PAH acceptance remains unverified. Next: ATLAS95-12 procedure definitions.
+
+## ATLAS95-12 — procedure definitions
+
+Status: partial §§6.6.1–6.6.5 and 14.26 syntax and containment implemented.
+DEFINE procedure headers preserve the label, optional GLOBAL/EXTERNAL and
+TIMED DIGITAL attributes, formal parameter groups and RESULT parameters.
+Parameter types reuse the ATLAS95-11 type parser. Matching END and in-body
+LEAVE statement shapes receive source-spanned nodes.
+
+Procedure structures are paired within a program/module. Initial DECLARE
+statements form a local preamble and reuse declaration nodes. Diagnostics
+cover name mismatches, missing END, nested definitions, nonempty EXTERNAL
+bodies, entry flags in bodies, late declarations and disallowed local
+GLOBAL/EXTERNAL attributes. Unsupported headers remain opaque. Pairing does
+not cross unit boundaries.
+
+This pass does not resolve procedure references, check parameter uniqueness
+or compatibility, interpret PERFORM, validate procedural statements or
+analyze control flow. Nested definitions are retained for recovery and
+diagnosed. Other DEFINE families remain pending. Coverage remains partial,
+with zero fully verified productions.
+
+Synthetic tests cover source spans, parameter groups, local declarations,
+recovery and separate units. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-13 requirements and inclusion.
