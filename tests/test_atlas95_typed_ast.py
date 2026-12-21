@@ -29,10 +29,11 @@ class TypedASTTests(unittest.TestCase):
                 src = f" 100001 {verb}, ATLAS {noun} 'UNIT' $"
                 _, _, tree = self.parse(src)
                 self.assertEqual(AST_SCHEMA, tree["schema"])
-                self.assertEqual(kind, tree["nodes"][1]["kind"])
-                self.assertEqual("name_literal", tree["nodes"][2]["kind"])
-                self.assertEqual("name", tree["nodes"][2]["field"])
-                span = tree["nodes"][2]["span"]
+                boundary = next(n for n in tree["nodes"] if n["kind"] == kind)
+                self.assertEqual(kind, boundary["kind"])
+                named = next(n for n in tree["nodes"] if n["kind"] == "name_literal")
+                self.assertEqual("name", named["field"])
+                span = named["span"]
                 self.assertEqual("'UNIT'", src[span["start"]["offset"]:span["end"]["offset"]])
                 self.assertFalse(tree["summary"]["grammar_validated"])
 

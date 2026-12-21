@@ -21,7 +21,7 @@ class IEEE1995Backend:
                                "syntax diagrams", "notes and examples"],
                 "limitations": ["Partial source-preserving lexical bootstrap (§§3.2, 15.3)",
                                 "Only four boundary statement shapes recognized (§18.6.2); other productions pending",
-                                "Lossless CST and partial typed AST available; semantic analysis pending",
+                                "Lossless CST and partial typed AST with program/module containment available; semantic analysis pending",
                                 "No 1989 grammar or control-flow fallback"]}
 
     def scanner(self, source, options):

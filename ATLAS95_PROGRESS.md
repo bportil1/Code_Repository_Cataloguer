@@ -163,3 +163,20 @@ program/module block pairing, semantic analysis, control-flow or conformance
 claims. The AST is deliberately shallow until ATLAS95-09+ grammar families.
 Synthetic contract, capture span and negative tests added. Browser/PAH not
 verified. Next: ATLAS95-09 program and module structure.
+
+## ATLAS95-09 — top-level program/module containment
+
+Status: incremental structural AST containment implemented (§§3.1.1–3.1.2, 4.1).
+Matched BEGIN/TERMINATE statements create a typed program_structure or
+module_structure enclosing opaque interior statements. Boundary names are
+compared exactly, including optional program names. Unmatched, mismatched,
+nested, and unclosed boundaries produce explicit structural diagnostics with
+source spans; no nested program/module is silently inferred. Source order and
+source spans remain anchored to the source-verified CST. Comments remain CST
+trivia when represented as independent parser statements. A mixed-LF/CRLF
+commentary case following a terminated statement can be absorbed into the
+next parser statement by the existing source segmentation; its boundary pairing
+is consequently not recognized, and must be corrected in the lexer/parser
+integration rather than silently hidden. This is not complete preamble/procedural grammar, cross-file pairing,
+semantic scope, or IEEE conformance. Synthetic tests and focused regression
+recorded separately. Next: ATLAS95-10 preamble structure.

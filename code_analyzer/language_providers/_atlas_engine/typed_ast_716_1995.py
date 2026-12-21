@@ -3,7 +3,8 @@
 ATLAS95-08 establishes the AST contract and projects ONLY exact registered
 formal boundary shapes. Unrecognized statements remain opaque and commentary
 remains in the lossless CST, not executable syntax. Container pairing, scope,
-flow and hardware semantics are deferred to later sprints.
+flow and hardware semantics are deferred to later sprints. ATLAS95-09 adds
+source-verified top-level program/module containers and boundary diagnostics.
 """
 from __future__ import annotations
 
@@ -50,22 +51,82 @@ def build_typed_ast(parsed, grammar, cst):
     root_id = "atlas95-root"
     add(root_id, None, "source_unit", parsed.source_name or "ATLAS source",
         positions.span(0, len(source)), None, "partial_grammar")
+    diagnostics = []
+    active = None
+    paired_count = 0
+    structure_count = 0
+
+    def issue(code, message, sid, span, **details):
+        diagnostics.append({"code": code, "message": message,
+                            "statement_id": sid, "span": span,
+                            "severity": "error", **details})
+
     for index, statement in enumerate(parsed.statements, 1):
         sid = f"stmt-{index:06d}"
         record = records.get(sid, {})
         span = {"start": vars(statement.span.start), "end": vars(statement.span.end)}
+        cst_row = cst["children"][index - 1]
+        # Comments are source-only trivia. They must not change program/module
+        # pairing or create executable AST children.
+        if cst_row["kind"] in ("comment_statement", "branch_comment_statement"):
+            continue
         if record.get("status") == _RECOGNIZED and record.get("production") in _PRODUCTIONS:
             kind, action, unit = _PRODUCTIONS[record["production"]]
+            name_capture = record.get("captures", {}).get("name")
+            raw_name = name_capture["lexeme"] if name_capture else None
+            if action == "begin":
+                parent = root_id
+                if active is not None:
+                    issue("nested_unit_boundary", "A program/module BEGIN occurs before the preceding unit terminates",
+                          sid, span, open_statement_id=active["begin_statement_id"])
+                    # This boundary is retained within the open unit, but it
+                    # does not introduce a fictitious nested C/ATLAS unit.
+                    parent = active["id"]
+                else:
+                    structure_count += 1
+                    structure_id = f"atlas95-unit-{sid}"
+                    container = add(structure_id, root_id,
+                                    f"{unit}_structure", f"ATLAS {unit.upper()}", span,
+                                    "body", "partial_structure",
+                                    statement_id=sid,
+                                    fields={"unit": unit, "begin_statement_id": sid,
+                                            "declared_name": raw_name, "paired": False,
+                                            "structural_reference": "§3.1.1" if unit == "program" else "§3.1.2"})
+                    active = {"id": structure_id, "unit": unit,
+                              "begin_statement_id": sid, "name": raw_name,
+                              "begin_offset": statement.span.start.offset,
+                              "container": container}
+                    parent = structure_id
+            else:
+                parent = root_id
+                if active is None:
+                    issue("unmatched_terminate", "TERMINATE has no corresponding open unit", sid, span)
+                elif active["unit"] != unit:
+                    parent = active["id"]
+                    issue("mismatched_unit_terminate", "TERMINATE type does not match the open unit", sid, span,
+                          expected_unit=active["unit"], actual_unit=unit)
+                else:
+                    parent = active["id"]
+                    if active["name"] != raw_name:
+                        issue("unit_name_mismatch", "BEGIN and TERMINATE names differ", sid, span,
+                              begin_name=active["name"], terminate_name=raw_name)
+                    else:
+                        paired_count += 1
+                        active["container"]["fields"]["paired"] = True
+                    active["container"]["fields"]["terminate_statement_id"] = sid
+                    active["container"]["fields"]["boundary_name_matches"] = active["name"] == raw_name
+                    # Preserve exact enclosing span even when names disagree;
+                    # structural closure is distinct from valid naming.
+                    active["container"]["span"] = positions.span(active["begin_offset"], statement.span.end.offset)
+                    active["container"]["navigation_span"] = active["container"]["span"]
+                    active = None
             values = {"action": action, "unit": unit, "production": record["production"],
                       "grammar_reference": record["reference"],
                       "formal_lines": record["formal_lines"],
                       "recognition": "exact_boundary_shape_only"}
-            node = add(f"atlas95-{sid}", root_id, kind,
+            node = add(f"atlas95-{sid}", parent, kind,
                        f"{action.upper()} ATLAS {unit.upper()}", span,
                        "body", "partial_grammar", statement_id=sid, fields=values)
-            # Only a grammar-captured name becomes a typed child. This is not a
-            # declaration or a symbol, and should never resolve cross-file names.
-            name_capture = record.get("captures", {}).get("name")
             if name_capture is not None:
                 name_span = name_capture["span"]
                 begin, end = name_span["start"]["offset"], name_span["end"]["offset"]
@@ -77,26 +138,30 @@ def build_typed_ast(parsed, grammar, cst):
                     name_capture["lexeme"], name_span, "name", "grammar_capture",
                     statement_id=sid, fields={"raw_literal": name_capture["lexeme"]})
         else:
-            cst_row = cst["children"][index-1]
-            # Comment statements are trivia in the AST; preserve all bytes in
-            # the CST. An opaque source statement never impersonates grammar.
-            if cst_row["kind"] in ("comment_statement", "branch_comment_statement"):
-                continue
-            add(f"atlas95-{sid}", root_id, "unparsed_statement",
-                "Unsupported statement", span, "body", "production_pending",
-                statement_id=sid,
+            add(f"atlas95-{sid}", active["id"] if active else root_id,
+                "unparsed_statement", "Unsupported statement", span, "body",
+                "production_pending", statement_id=sid,
                 fields={"grammar_status": record.get("status", "production_pending")})
+    if active is not None:
+        issue("unclosed_unit", "BEGIN has no matching TERMINATE before end of source",
+              active["begin_statement_id"], active["container"]["span"], unit=active["unit"])
+        active["container"]["fields"]["unclosed"] = True
+        active["container"]["span"] = positions.span(active["begin_offset"], len(source))
+        active["container"]["navigation_span"] = active["container"]["span"]
 
     summary = {"node_count": len(nodes),
                "node_kinds": dict(sorted(Counter(n["kind"] for n in nodes).items())),
                "recognized_boundary_shapes": sum(n["kind"] in ("program_boundary", "module_boundary") for n in nodes),
                "opaque_statements": sum(n["kind"] == "unparsed_statement" for n in nodes),
-               "grammar_validated": False, "semantics_verified": False}
+               "grammar_validated": False, "semantics_verified": False,
+               "structure_count": structure_count, "paired_units": paired_count,
+               "structural_diagnostic_count": len(diagnostics)}
     return {"schema": AST_SCHEMA, "edition": "ieee-716-1995",
             "status": "partial_typed_syntax_not_conformance",
             "root_ids": [root_id], "nodes": nodes, "summary": summary,
+            "structural_diagnostics": diagnostics,
             "limitations": ["Only four boundary statement shapes recognized",
-                            "No pairing, declaration or scope semantics",
+                            "Pairing is structural only; full preamble/procedural grammar and scope pending",
                             "Opaque statements are not grammar-validated",
                             "Commentary and complete source retained in CST"]}
 
@@ -105,6 +170,8 @@ def build_typed_ast(parsed, grammar, cst):
 class Typed1995Hierarchy(SyntaxHierarchy):
     """Expose the typed AST in the existing provider-neutral graph contract."""
 
+    structural_diagnostics: tuple = ()
+
     def to_dict(self):
         counts = Counter(n["kind"] for n in self.nodes)
         return {"schema": SYNTAX_TREE_SCHEMA, "language": "atlas",
@@ -112,15 +179,17 @@ class Typed1995Hierarchy(SyntaxHierarchy):
                 "trivia_policy": "lossless_standard_concrete_syntax_artifact",
                 "root_ids": [n["id"] for n in self.nodes if n["parent_id"] is None],
                 "nodes": list(self.nodes),
-                "diagnostics": [d.to_dict() for d in self.diagnostics],
+                "diagnostics": [d.to_dict() for d in self.diagnostics] + list(self.structural_diagnostics),
                 "summary": {"node_count": len(self.nodes), "node_kinds": dict(sorted(counts.items())),
                             "recognized_boundary_shapes": counts["program_boundary"] + counts["module_boundary"],
                             "opaque_statements": counts["unparsed_statement"],
-                            "grammar_validated": False, "semantics_verified": False}}
+                            "grammar_validated": False, "semantics_verified": False,
+                            "structural_diagnostic_count": len(self.structural_diagnostics)}}
 
 
 def project_typed_syntax(lexical, evidence):
     ast = evidence.get("standard_typed_ast")
     if not ast or ast.get("schema") != AST_SCHEMA:
         raise ValueError("1995 typed AST evidence missing; no lexical AST fallback permitted")
-    return Typed1995Hierarchy(tuple(ast["nodes"]), lexical.diagnostics)
+    return Typed1995Hierarchy(tuple(ast["nodes"]), lexical.diagnostics,
+                              tuple(ast.get("structural_diagnostics", ())))
