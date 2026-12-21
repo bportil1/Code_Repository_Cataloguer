@@ -214,6 +214,14 @@ def inspect_grammar(parsed):
                 record.update(status="digital_shape_candidate_not_conformance",
                               production=tree["kind"].replace("_", "-"),
                               reference="6.16", digital_tree=tree)
+        if body[0].lexeme in ("EXTEND", "ESTABLISH") and stmt.terminator is not None:
+            from .extensions_716_1995 import parse_extension
+            tree = parse_extension(body)
+            if tree:
+                record.update(status="extension_envelope_candidate_not_conformance",
+                              production=tree["kind"].replace("_", "-"),
+                              reference="6.17" if body[0].lexeme == "EXTEND" else "6.18",
+                              extension_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -221,6 +229,8 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "extend-statement", "reference": "6.17", "formal_lines": "407–508"},
+                {"name": "establish-protocol-statement", "reference": "6.18", "formal_lines": "510–521"},
                 {"name": "digital-configuration", "reference": "6.16", "formal_lines": "303–405"},
                 {"name": "identify-statements", "reference": "6.9–6.15", "formal_lines": "228–301"},
                 {"name": "define-signal-statement", "reference": "6.5", "formal_lines": "157–170"},

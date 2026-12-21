@@ -296,3 +296,12 @@ Configuration END labels are paired contextually with their DEFINE label.
 Complex logic levels, timing, connection and format fields remain unvalidated.
 Focused synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-17 extensions and protocols.
+
+## ATLAS95-17 — extensions and protocols
+
+Partial §§6.17–6.18 statement envelopes identify extension families and
+BUS PROTOCOL definitions with source spans. Definition fields remain opaque
+candidates. Modifier, connection, databus and protocol field grammar and
+semantic validation remain pending. Focused synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-18 complex signal definitions.
