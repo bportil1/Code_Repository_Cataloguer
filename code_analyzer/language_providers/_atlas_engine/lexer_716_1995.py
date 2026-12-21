@@ -12,7 +12,13 @@ from .lexer import _Scanner
 from .tokens import LexDiagnostic, SourceSpan, Token, TokenKind
 
 _WORD = re.compile(r"[A-Z][A-Z0-9]*")
-_NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?")
+# IEEE 716-1995 §15.2: decimal integers, fixed point (digits on both
+# sides of the point), and exponent forms. Unary signs are operators so that
+# the grammar can distinguish e.g. subtraction from a signed literal.
+_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?(?:E[+-]?[0-9]+)?")
+# The C character-string prefix allows blanks before the opening quote.
+# B/O/X digital numerals are typed literals (§§15.2(d–f), 15.10.1).
+_TYPED_QUOTE = re.compile(r"(?P<prefix>[BOX])'|C[ \t]*'")
 _PUNCT = frozenset("(),.;[]{}$#@?\\:\"_`")
 _OPERATORS = frozenset("+-*/=<>!&|^~%")
 
@@ -71,14 +77,35 @@ class Standard1995Scanner(_Scanner):
             if ch == "$":
                 self.emit(TokenKind.PUNCTUATION, i + 1)
                 between_statements = True
+            elif (typed := _TYPED_QUOTE.match(text, i)) is not None:
+                prefix = text[i]
+                open_quote = typed.end() - 1
+                end = text.find("'", open_quote + 1)
+                # $ and physical newlines are not swallowed by unterminated
+                # literals: they are statement boundaries and diagnostics.
+                boundary = min((j for j in (text.find("$", open_quote + 1),
+                                            text.find("\r", open_quote + 1),
+                                            text.find("\n", open_quote + 1)) if j >= 0), default=size)
+                closed = end >= 0 and end < boundary
+                limit = end + 1 if closed else boundary
+                body = text[open_quote + 1:end] if closed else ""
+                valid = prefix not in "BOX" or bool(body) and all(
+                    c in {"B": "01", "O": "01234567", "X": "0123456789ABCDEF"}[prefix]
+                    for c in body)
+                self.emit(TokenKind.NUMBER if prefix in "BOX" else TokenKind.STRING, limit,
+                          code=("IEEE1995_UNTERMINATED_TYPED_LITERAL" if not closed else
+                                "IEEE1995_INVALID_DIGITAL_NUMBER" if not valid else ""),
+                          message=("Typed literal has no closing apostrophe before the statement boundary"
+                                   if not closed else "Digital literal contains invalid or missing digits"
+                                   if not valid else ""))
             elif ch == "'":
-                end = i + 1
-                while end < size and text[end] not in "'\r\n$":
-                    end += 1
-                closed = end < size and text[end] == "'"
-                self.emit(TokenKind.STRING, end + int(closed),
+                end = text.find("'", i + 1)
+                boundary = min((j for j in (text.find("$", i + 1), text.find("\r", i + 1),
+                                            text.find("\n", i + 1)) if j >= 0), default=size)
+                closed = end >= 0 and end < boundary
+                self.emit(TokenKind.STRING, end + 1 if closed else boundary,
                           code="" if closed else "IEEE1995_UNTERMINATED_QUOTE",
-                          message="" if closed else "Unterminated apostrophe-delimited field")
+                          message="" if closed else "Unterminated apostrophe-delimited label")
             elif (match := _NUMBER.match(text, i)) is not None:
                 self.emit(TokenKind.NUMBER, match.end())
             elif (match := _WORD.match(text, i)) is not None:

@@ -87,3 +87,23 @@ diagnostics; B commentary is tracked to its next executable destination.
 These are lexical observations, not grammar validation, step resolution,
 valid procedural placement or declaration/control semantics. No 1989, generic
 or Python behavior changes. Next: ATLAS95-05 language-component lexer.
+
+## ATLAS95-05 — language component lexer (partial, source-preserving)
+
+Status: delivered. The IEEE 716-1995 scanner now recognizes digital-number
+lexemes B'...', O'...', and X'...' as atomic numeric tokens with base-specific
+alphabet validation (§15.2); C'...' and C   '...' character strings as atomic
+string tokens (§15.10.1); and apostrophe-delimited labels as individual
+string tokens (§15.5). Decimal integer/fixed/exponent lexical recognition
+follows §15.2, leaving unary signs as separate operator tokens for future
+contextual grammar resolution. Unterminated typed literals stop before `$` or
+physical line breaks, preserving statement recovery and accurate source spans.
+
+The token schema has not been changed: digital numbers use NUMBER, character
+strings and labels use STRING. Grammar-driven classification of label roles,
+dimension and unit syntax, extended labels, contextual descriptors, complete
+operator grammar, and full lexical/conformance coverage remain pending. This
+sprint does not confer semantic validity on any statement. 1989/generic/Python
+paths are unchanged. Synthetic tests validate round-trip fidelity, diagnostics,
+line/offset preservation and non-regression against prior ATLAS95 work.
+Next: ATLAS95-06 formal grammar infrastructure.
