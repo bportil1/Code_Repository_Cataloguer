@@ -537,3 +537,14 @@ Execution semantics, LEAVE and PERFORM resolution and concurrent ordering
 remain unverified. Graphs are structural candidates. Synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-38 procedure call graph.
+
+## ATLAS95-38 — procedure call graph
+
+Adds a partial call graph for PERFORM statements and local procedure
+definitions. Calls retain source spans, candidate targets and unresolved
+or ambiguous status. Only unique same-unit matches produce edges.
+
+External linkage, visibility, parameter compatibility and dynamic
+execution remain unverified. Synthetic tests pass. Browser/PAH
+acceptance remains unverified.
+Next: ATLAS95-39 data-flow analysis.
