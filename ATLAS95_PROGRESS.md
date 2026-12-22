@@ -871,3 +871,22 @@ unverified.
 Run locally from the project root with
 `PYTHONPATH=. python scripts/atlas95_benchmark.py --stage cst --statements 5000 --repeat 3 --digest`.
 Next: ATLAS95-67 large-program verification.
+
+## ATLAS95-67 — large-program verification
+
+Adds a local synthetic program generator and verification command. It checks
+CST round trips, complete multiword comment spans, expected calculation and
+assignment counts, control and data edges, and AST, semantic and graph
+integrity reports. Program size is user-selected without a fixed ceiling.
+
+A local run with 3,000 calculations and 3,000 comments passed all checks
+with 24,008 AST nodes. Analysis took approximately 2.35 s in this environment.
+The workload is repetitive and does not establish general performance,
+execution correctness or full IEEE conformance. Browser/PAH acceptance
+remains unverified.
+
+Run locally from the project root with
+`PYTHONPATH=. python scripts/atlas95_verify_large.py --statements 3000`.
+Add `--memory` to measure peak traced Python allocations.
+
+Next: ATLAS95-68 standalone acceptance.
