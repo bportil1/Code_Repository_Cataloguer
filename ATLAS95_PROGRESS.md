@@ -335,3 +335,13 @@ Type checking, function signatures, conditions, COMPARE and full expression
 coverage remain pending. Focused synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-21 input/output.
+
+## ATLAS95-21 — input/output
+
+Partial §§9.1–9.4 syntax projects simple INPUT/OUTPUT, file references,
+output formatting and file-access statement candidates. Expression and
+reference nodes reuse the calculation parser. Typed/untyped file distinctions,
+file-position expressions, input formats and full I/O semantics remain pending.
+No files are accessed by this analysis. Focused synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-22 conditional structures.
