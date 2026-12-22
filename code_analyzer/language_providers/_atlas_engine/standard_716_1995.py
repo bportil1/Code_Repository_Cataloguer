@@ -12,6 +12,10 @@ class Bootstrap1995Hierarchy(SyntaxHierarchy):
 
 
 class IEEE1995Backend:
+    def program_representation(self, sources):
+        from .program_representation_716_1995 import build_program_representation
+        return build_program_representation(sources)
+
     def resolve_sources(self, sources):
         from .cross_file_716_1995 import resolve_cross_file
         return resolve_cross_file(sources)

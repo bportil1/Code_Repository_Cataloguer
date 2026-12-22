@@ -615,3 +615,15 @@ This is an engine API. UI integration, linkage verification and large
 directory performance remain pending. Synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-46 unified program representation.
+
+## ATLAS95-46 — unified program representation
+
+Combines explicitly supplied 1995 artifacts into a source-qualified graph
+of AST containment, structural control flow and cross-file candidates.
+Directory analysis includes this representation. IDs are qualified by source
+to prevent collisions. Unresolved cross-file references remain visible.
+
+The representation is partial. Semantic linkage and Python/ATLAS parity
+remain unverified. Synthetic tests pass. Browser/PAH acceptance remains
+unverified.
+Next: ATLAS95-47 Python/ATLAS analytical parity.

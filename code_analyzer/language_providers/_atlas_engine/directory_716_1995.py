@@ -4,6 +4,7 @@ from pathlib import Path
 from .analysis import analyze_file
 from .dialect import analysis_config_from_dialect
 from .cross_file_716_1995 import resolve_cross_file
+from .program_representation_716_1995 import build_program_representation
 
 _SUFFIXES = {".as", ".atl", ".atlas"}
 
@@ -47,4 +48,5 @@ def analyze_directory(directory, *, recursive=True):
                           "diagnostic_count": len(evidence["standard_typed_ast"]["structural_diagnostics"])})
     return {"schema": "code-analyzer.atlas.ieee716-1995.directory@1",
             "status": "partial_directory_candidates", "files": files, "skipped": skipped,
-            "cross_file": resolve_cross_file(sources), "linkage_verified": False}
+            "cross_file": resolve_cross_file(sources),
+            "program_representation": build_program_representation(sources), "linkage_verified": False}
