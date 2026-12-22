@@ -411,3 +411,16 @@ connection and evaluation grammars, reference resolution and semantic
 validation remain pending. Synthetic tests cover nesting, malformed forms
 and source round trips. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-27 digital operations.
+
+## ATLAS95-27 — digital statement envelopes
+
+Partial §11.4 static projection retains STIMULATE, SENSE and PROVE
+statement envelopes, optional WHEN and SENSE-WINDOW fields, and ON
+field candidates. Balanced nested fields preserve their source spans
+and participate in the procedural AST.
+
+Digital value, array-range, timing and connection grammars and semantic
+validation remain pending. These candidates do not establish conformance
+or execute digital operations. Synthetic tests cover nesting, malformed
+fields and source round trips. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-28 timing and concurrency.
