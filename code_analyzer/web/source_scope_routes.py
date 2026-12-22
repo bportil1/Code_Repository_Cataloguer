@@ -131,3 +131,16 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
             return jsonify({'error': str(exc)}), 409
         except (ValueError, OSError, TypeError, OverflowError, RecursionError) as exc:
             return jsonify({'error': str(exc)}), 400
+
+    @app.post('/api/source-scope/revision-compatibility')
+    def revision_compatibility():
+        from code_analyzer.revision_compatibility import inspect_retained_compatibility
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) - {'revision', 'snapshot_id', 'allow_historical'}:
+            return jsonify({'error': 'Expected revision, snapshot identity and optional historical flag'}), 400
+        try:
+            return jsonify(inspect_retained_compatibility(index(analyzer.project_root), **data))
+        except SourceIndexError as exc:
+            return jsonify({'error': str(exc)}), 409
+        except (ValueError, OSError, TypeError, OverflowError, RecursionError) as exc:
+            return jsonify({'error': str(exc)}), 400

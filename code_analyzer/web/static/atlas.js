@@ -104,6 +104,42 @@
   const groupPanel = byId("atlas-group-results");
   const groupStatus = byId("atlas-group-status");
   const groupFiles = byId("atlas-group-files");
+  const revisionRun = byId("atlas-revision-run"), revisionHistorical = byId("atlas-revision-historical");
+  const revisionStatus = byId("atlas-revision-status"), revisionReport = byId("atlas-revision-report");
+  let revisionSerial = 0;
+  function resetRevisionCheck() {
+    ++revisionSerial;
+    revisionRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    revisionStatus.textContent = "";
+    revisionReport.hidden = true;
+    revisionReport.textContent = "";
+  }
+  revisionHistorical.addEventListener("change", resetRevisionCheck);
+  revisionRun.addEventListener("click", async () => {
+    const group = groupResult;
+    if (!group?.analysis_snapshot || group.source_index?.state !== "indexed" || revisionRun.disabled) return;
+    const serial = ++revisionSerial;
+    const active = () => groupResult === group && serial === revisionSerial;
+    revisionRun.disabled = true;
+    revisionReport.hidden = true;
+    revisionStatus.textContent = "Checking retained revision metadata…";
+    try {
+      const report = await jsonRequest("/api/source-scope/revision-compatibility", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({
+          revision:group.analysis_revision, snapshot_id:group.analysis_snapshot.snapshot_id,
+          allow_historical:revisionHistorical.checked})});
+      if (!active()) return;
+      if (report.schema !== "code-analyzer.revision-compatibility@1" ||
+          report.analysis_revision !== group.analysis_revision || report.snapshot_id !== group.analysis_snapshot.snapshot_id)
+        throw new Error("Mismatched compatibility response");
+      revisionStatus.textContent = `Declared versions · ${JSON.stringify(report.status_counts)} · source ${report.source_status.state}. No migration performed.`;
+      revisionReport.textContent = JSON.stringify(report,null,2);
+      revisionReport.hidden = false;
+    } catch (error) {
+      if (active()) revisionStatus.textContent = `Compatibility check failed: ${error.message}`;
+    } finally { if (active()) revisionRun.disabled = false; }
+  });
+
   const crossVerifyRun = byId("atlas-cross-verify-run");
   const crossVerifyHistorical = byId("atlas-cross-verify-historical");
   const crossVerifyStatus = byId("atlas-cross-verify-status");
@@ -155,6 +191,8 @@
   const exportStatus = byId("atlas-export-status");
   let exportSerial = 0;
   function resetExport() {
+    revisionHistorical.checked = false;
+    resetRevisionCheck();
     resetCrossVerify();
     ++exportSerial;
     if (exportPanel) exportPanel.hidden = !groupResult?.analysis_snapshot;

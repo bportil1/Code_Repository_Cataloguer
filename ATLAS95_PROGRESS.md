@@ -842,3 +842,16 @@ not establish visibility, type compatibility or runtime binding.
 Tests cover candidate pairs, damaged evidence, unavailable resolution and
 historical snapshots. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-65 revision compatibility.
+
+## ATLAS95-65 — revision compatibility
+
+Adds an on-demand compatibility report for retained provider contracts,
+standard profile revisions, syntax and graph schemas, and view revision
+alignment. The group interface reports declared compatibility separately
+from source freshness. Historical or partial snapshots require opt-in.
+
+The report performs no migration or reanalysis and cannot establish
+behavioral equivalence. Tests cover Python, both IEEE profiles, generic
+ATLAS, mismatched metadata and historical snapshots.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-66 performance and scalability.

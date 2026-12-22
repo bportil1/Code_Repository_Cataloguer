@@ -267,6 +267,14 @@
               <button id="atlas-export-run" type="button" disabled>Download analysis</button>
               <p id="atlas-export-status" role="status" class="muted"></p>
             </section>
+            <details id="atlas-revision-panel">
+              <summary>Revision compatibility</summary>
+              <p class="muted">Compare retained provider, dialect and graph versions with local support.</p>
+              <label><input id="atlas-revision-historical" type="checkbox"> Allow historical or partial evidence</label>
+              <button id="atlas-revision-run" type="button" disabled>Check compatibility</button>
+              <p id="atlas-revision-status" role="status" class="muted"></p>
+              <pre id="atlas-revision-report" hidden></pre>
+            </details>
             <details id="atlas-cross-verify-panel">
               <summary>Cross-file verification</summary>
               <p class="muted">Check retained candidate links, source identities and file-pair evidence.</p>
