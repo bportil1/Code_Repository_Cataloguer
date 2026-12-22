@@ -44,12 +44,14 @@ class IEEE1995Backend:
         from .scopes_716_1995 import analyze_scopes
         from .types_716_1995 import analyze_types
         from .call_graph_716_1995 import build_call_graph
+        from .data_flow_716_1995 import build_data_flow
         from .control_flow_716_1995 import build_control_flow
         from .semantics_716_1995 import validate_expressions
         grammar = inspect_grammar(parsed)
         cst = build_cst(parsed)
         ast = build_typed_ast(parsed, grammar, cst)
         symbols = build_symbol_table(ast)
+        control_flow = build_control_flow(ast, parsed)
         return {"standard_coverage_ledger": coverage_ledger(),
                 "standard_formal_grammar": grammar,
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
@@ -59,7 +61,8 @@ class IEEE1995Backend:
                 "standard_scope_analysis": analyze_scopes(ast, symbols),
                 "standard_type_analysis": analyze_types(ast, symbols),
                 "standard_expression_semantics": validate_expressions(ast),
-                "standard_control_flow": build_control_flow(ast, parsed),
+                "standard_control_flow": control_flow,
+                "standard_data_flow": build_data_flow(ast, control_flow),
                 "standard_call_graph": build_call_graph(ast)}, ()
 
     def project_syntax(self, lexical, evidence):

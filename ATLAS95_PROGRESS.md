@@ -548,3 +548,14 @@ External linkage, visibility, parameter compatibility and dynamic
 execution remain unverified. Synthetic tests pass. Browser/PAH
 acceptance remains unverified.
 Next: ATLAS95-39 data-flow analysis.
+
+## ATLAS95-39 — data-flow graph
+
+Adds partial reaching-definition analysis over structural control-flow
+graphs. Explicit assignment targets generate definitions, and candidate
+references link to reaching definitions. Unmatched uses are reported.
+
+Name matching does not resolve aliases or scopes. Statement-internal
+ordering, procedure effects and non-assignment writes remain unmodeled.
+Synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-40 per roadmap.
