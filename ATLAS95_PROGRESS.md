@@ -515,3 +515,14 @@ Type compatibility, dimension algebra, named-type resolution and runtime
 checks remain unverified. Synthetic tests pass. Browser/PAH acceptance
 remains unverified.
 Next: ATLAS95-36 expression semantics.
+
+## ATLAS95-36 — partial semantic validation
+
+Adds conservative expression-family inference for selected literal,
+arithmetic, boolean and comparison forms. Unknown references and functions
+remain unknown. Family mismatches receive review warnings.
+
+Full operator signatures, assignment compatibility, dimensions, function
+semantics and standards conformance remain unverified. Synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-37 control-flow graph.
