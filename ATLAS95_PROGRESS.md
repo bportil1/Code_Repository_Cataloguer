@@ -462,3 +462,15 @@ value validation, modifiers and noun resolution remain pending.
 Synthetic tests cover source spans and round trips. Browser/PAH
 acceptance remains unverified.
 Next: ATLAS95-31 nouns and modifiers.
+
+## ATLAS95-31 — nouns and modifiers
+
+Partial §16–17 vocabulary annotations identify selected noun and modifier
+keywords inside existing candidate fields. Quoted names remain untouched.
+Annotations preserve source spans and are marked as candidates.
+
+The vocabulary is intentionally incomplete. User-defined names, suffixes,
+contextual interpretation and full field validation remain pending.
+Synthetic tests cover multiword names, quoted text and source round trips.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-32 formal grammar reconciliation.
