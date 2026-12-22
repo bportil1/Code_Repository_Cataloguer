@@ -32,3 +32,9 @@ __all__ = [
     "SymbolConfig", "SymbolCandidate", "ReferenceCandidate", "CandidateRelationship",
     "SymbolIndexResult", "index_symbols", "index_source", "index_file",
 ]
+
+
+def analyze_1995_directory(directory, *, recursive=True):
+    """Analyze an explicitly selected local directory using the 1995 profile."""
+    from .directory_716_1995 import analyze_directory
+    return analyze_directory(directory, recursive=recursive)

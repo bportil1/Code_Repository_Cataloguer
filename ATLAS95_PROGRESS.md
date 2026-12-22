@@ -603,3 +603,15 @@ No filesystem discovery or external access is performed.
 Linkage compatibility and visibility remain unverified. Synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-45 directory-level analysis.
+
+## ATLAS95-45 — directory-level analysis
+
+Adds analyze_1995_directory for an explicitly selected local directory.
+It selects .as, .atl and .atlas sources, optionally recurses, skips
+symlinks and aggregates cross-file candidates. Source paths are relative
+to the selected directory. No file-size cap is imposed by this API.
+
+This is an engine API. UI integration, linkage verification and large
+directory performance remain pending. Synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-46 unified program representation.
