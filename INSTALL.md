@@ -180,3 +180,20 @@ Uninstalling the package does not remove source repositories, HTML reports, PAH'
 ---
 
 **Document authored by Bryan Portillo.** Code Analyzer is an independent analyzer with optional PAH supervision. The ATLAS parsing pathway uses a prior standalone ATLAS engine-derived snapshot and retains its own research lineage; source-level static evidence is not a claim of verified execution semantics.
+
+## ATLAS95 release checks
+
+From the repository root in the intended Python environment, run
+
+```bash
+PYTHONPATH=. python scripts/atlas95_release_check.py
+PYTHONPATH=. python scripts/atlas95_release_check.py --require-web
+```
+
+The first command permits partial web acceptance. The second requires Flask
+and checks the local web routes. Node.js is used for JavaScript checks when
+available. Review the JSON report for pending checks.
+
+Before release approval, run `python -m pytest -q` with the local development
+dependencies, verify the interactive browser and a live PAH-managed instance,
+and review the coverage report. The 1995 profile remains partial.

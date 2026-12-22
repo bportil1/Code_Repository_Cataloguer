@@ -946,3 +946,22 @@ It cannot establish complete grammar coverage or execution semantics.
 Live PAH and interactive browser acceptance remain unverified.
 
 Next: ATLAS95-71 final acceptance and release.
+
+## ATLAS95-71 — final acceptance and release checkpoint
+
+Adds a local release-check command that runs the ATLAS95 unittest suite,
+standalone acceptance, large-program verification, host-contract checks
+and JavaScript checks when Node.js is available. The report preserves
+partial host results and lists outstanding acceptance work.
+
+Run from the repository root with
+`PYTHONPATH=. python scripts/atlas95_release_check.py`.
+Add `--require-web` to require Flask route acceptance. Failed local checks
+exit nonzero. A successful local check leaves live acceptance pending.
+
+This checkpoint prepares a partial-profile release candidate. It makes no
+package version change, creates no Git tag and publishes nothing.
+Live PAH instance acceptance, interactive browser acceptance and independent
+IEEE conformance review remain open. The unittest command does not collect
+pytest-only tests. Run the full project suite with the local dev dependencies
+before release approval.
