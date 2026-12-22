@@ -42,6 +42,7 @@ class IEEE1995Backend:
         from .reconciliation_716_1995 import reconcile_grammar
         from .symbols_716_1995 import build_symbol_table
         from .scopes_716_1995 import analyze_scopes
+        from .types_716_1995 import analyze_types
         grammar = inspect_grammar(parsed)
         cst = build_cst(parsed)
         ast = build_typed_ast(parsed, grammar, cst)
@@ -52,7 +53,8 @@ class IEEE1995Backend:
                 "standard_concrete_syntax": cst,
                 "standard_typed_ast": ast,
                 "standard_symbol_table": symbols,
-                "standard_scope_analysis": analyze_scopes(ast, symbols)}, ()
+                "standard_scope_analysis": analyze_scopes(ast, symbols),
+                "standard_type_analysis": analyze_types(ast, symbols)}, ()
 
     def project_syntax(self, lexical, evidence):
         from .typed_ast_716_1995 import project_typed_syntax

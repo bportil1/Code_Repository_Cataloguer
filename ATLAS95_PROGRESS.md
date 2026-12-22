@@ -506,3 +506,12 @@ with AST links. Visibility, linkage, namespace rules and runtime storage
 duration remain unverified. Synthetic lookup tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-35 type and dimension analysis.
+
+## ATLAS95-35 — type and dimension analysis
+
+Adds a declared-type inventory linked to symbols and AST nodes, including
+nested type structure. Literal array bounds are checked for reversed order.
+Type compatibility, dimension algebra, named-type resolution and runtime
+checks remain unverified. Synthetic tests pass. Browser/PAH acceptance
+remains unverified.
+Next: ATLAS95-36 expression semantics.
