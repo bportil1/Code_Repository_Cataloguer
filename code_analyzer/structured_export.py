@@ -68,13 +68,7 @@ def _file_metrics(group):
         yield values
 
 
-def export_group(index, revision, destination, *, snapshot_id, allow_historical=False):
-    """Write a ZIP to a binary stream after checking the full retained index.
-
-    No user-supplied output path is accepted by the HTTP API. An output stream
-    failure may leave an incomplete archive; callers must discard it on error.
-    Freshness is checked sequentially at export time, not continuously.
-    """
+def _verified_group(index, revision, snapshot_id, allow_historical):
     revision = _revision(revision)
     _revision(snapshot_id)
     if type(allow_historical) is not bool:
@@ -82,7 +76,48 @@ def export_group(index, revision, destination, *, snapshot_id, allow_historical=
     with index._read() as conn:
         loaded = _load_snapshot(index, conn, revision, allow_historical=allow_historical)
         audit = _audit_loaded_snapshot(index, conn, loaded, snapshot_id=snapshot_id, diagnostic_limit=0)
-    group = loaded['group']
+    return loaded['group'], audit
+
+
+CANONICAL_SCHEMA = 'code-analyzer.canonical-export@1'
+
+
+def export_canonical_group(index, revision, destination, *, snapshot_id, allow_historical=False):
+    """Write the authoritative retained group as canonical JSON to a binary stream."""
+    from .analysis_snapshot import content_digest
+    group, audit = _verified_group(index, revision, snapshot_id, allow_historical)
+    envelope = {'schema': CANONICAL_SCHEMA, 'snapshot_sha256': content_digest(group),
+                'verification': {'status': audit['status'], 'index_consistent': True,
+                                 'checked_rows': audit['checked_rows'], 'atomic_snapshot': False},
+                'source_text_included': True, 'snapshot': group}
+    for chunk in _json_chunks(envelope):
+        destination.write(chunk)
+    return {key: envelope[key] for key in ('schema', 'snapshot_sha256', 'verification')}
+
+
+def validate_canonical_export(envelope):
+    """Check portable content integrity and snapshot identity without a repository.
+
+    Digests detect changes and do not authenticate the exporter or live source.
+    """
+    from .analysis_snapshot import content_digest, validate_analysis_snapshot
+    if not isinstance(envelope, dict) or envelope.get('schema') != CANONICAL_SCHEMA:
+        raise ValueError('Unsupported canonical export schema')
+    group = envelope.get('snapshot')
+    if not isinstance(group, dict) or content_digest(group) != envelope.get('snapshot_sha256'):
+        raise ValueError('Canonical snapshot digest mismatch')
+    return validate_analysis_snapshot(group)
+
+
+def export_group(index, revision, destination, *, snapshot_id, allow_historical=False):
+    """Write a ZIP to a binary stream after checking the full retained index.
+
+    No user-supplied output path is accepted by the HTTP API. An output stream
+    failure may leave an incomplete archive; callers must discard it on error.
+    Freshness is checked sequentially at export time, not continuously.
+    """
+    group, audit = _verified_group(index, revision, snapshot_id, allow_historical)
+    revision = group['analysis_revision']
     records = group['relationship_evidence']['records']
     provenance = {'schema': SCHEMA, 'analysis_revision': revision, 'snapshot_id': snapshot_id,
                   'repository_id': group['repository_id'], 'selection_id': group['manifest']['selection_id'],

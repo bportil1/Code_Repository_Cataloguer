@@ -107,6 +107,7 @@
   const exportPanel = byId("atlas-export-panel");
   const exportRun = byId("atlas-export-run");
   const exportHistorical = byId("atlas-export-historical");
+  const exportFormat = byId("atlas-export-format");
   const exportStatus = byId("atlas-export-status");
   let exportSerial = 0;
   function resetExport() {
@@ -117,6 +118,11 @@
     if (exportStatus) exportStatus.textContent = groupResult?.analysis_snapshot && groupResult.source_index?.state !== "indexed"
       ? "Export requires a persisted snapshot. Reanalyze the group after resolving the index failure." : "";
   }
+  exportFormat?.addEventListener("change", () => {
+    ++exportSerial;
+    exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    exportStatus.textContent = "";
+  });
   exportHistorical?.addEventListener("change", () => {
     ++exportSerial;
     exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
@@ -126,19 +132,20 @@
     const group = groupResult;
     if (!group?.analysis_snapshot || group.source_index?.state !== "indexed" || exportRun.disabled) return;
     const serial = ++exportSerial, historical = exportHistorical.checked === true;
+    const canonical = exportFormat.value === "json";
     const active = () => groupResult === group && serial === exportSerial;
     const snapshotId = group.analysis_snapshot.snapshot_id;
     exportRun.disabled = true;
-    exportStatus.textContent = "Verifying retained snapshot and preparing complete local archive…";
+    exportStatus.textContent = "Verifying retained snapshot and preparing local export…";
     try {
-      const response = await fetch("/api/source-scope/export", {method:"POST", headers:{"Content-Type":"application/json"},
+      const response = await fetch(canonical ? "/api/source-scope/export-canonical" : "/api/source-scope/export", {method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({revision:group.analysis_revision,snapshot_id:snapshotId,allow_historical:historical})});
       if (!active()) return;
       if (!response.ok) throw new Error((await response.json()).error || "Export failed");
       const state = response.headers.get("X-Code-Analysis-State");
       if (response.headers.get("X-Code-Analysis-Snapshot") !== snapshotId ||
           !["current","stale","partial"].includes(state) || (state !== "current" && !historical) ||
-          !response.headers.get("Content-Type")?.startsWith("application/zip")) {
+          !response.headers.get("Content-Type")?.startsWith(canonical ? "application/json" : "application/zip")) {
         throw new Error("Mismatched export response");
       }
       const blob = await response.blob();
@@ -146,7 +153,7 @@
       const url = URL.createObjectURL(blob);
       try {
         const anchor = document.createElement("a");
-        anchor.href = url; anchor.download = `code-analysis-${snapshotId}.zip`;
+        anchor.href = url; anchor.download = `code-analysis-${snapshotId}.${canonical ? "json" : "zip"}`;
         document.body.appendChild(anchor); anchor.click(); anchor.remove();
       } finally { window.setTimeout(() => URL.revokeObjectURL(url), 0); }
       exportStatus.textContent = `Download requested · ${state} evidence · ${snapshotId}. Archive includes retained source text.`;

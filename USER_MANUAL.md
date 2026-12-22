@@ -557,3 +557,21 @@ for the new edition rather than assuming the 1989 artifact fields apply.
 The current reviewed-corpus manifest validator remains specific to 716-1989.
 This framework-only change retains profile revision 11 because the existing
 IEEE analysis and validation artifacts are unchanged.
+
+### Canonical group export
+
+After analyzing a reviewed source group, select **Canonical JSON** under
+Structured analytical export. The file contains the complete retained snapshot,
+source text, a snapshot digest and the export-time index verification status.
+Use Structured ZIP for the snapshot plus derived tables. Historical or partial
+evidence requires the explicit export option.
+
+To check a downloaded JSON file locally from the project environment, run
+
+```bash
+python -m code_analyzer.canonical_export ~/Downloads/code-analysis-SNAPSHOT_ID.json
+```
+
+The check verifies snapshot integrity and internal identity. It cannot establish
+the exporter's identity or current source freshness. Treat exports as private
+source material.

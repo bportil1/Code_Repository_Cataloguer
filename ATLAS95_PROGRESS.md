@@ -755,3 +755,16 @@ Search filters record lists; the shared graph remains unchanged. Results
 retain the current analysis revision. JavaScript search and projection checks
 and focused ATLAS95 tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-58 canonical artifact export.
+
+## ATLAS95-58 — canonical artifact export
+
+Adds canonical JSON export for the retained group snapshot alongside the
+existing structured ZIP. Both formats use the same index audit and require
+explicit authorization for historical or partial evidence. The JSON contains
+the complete snapshot, its canonical digest and export-time verification
+metadata. A local command verifies snapshot integrity without the repository.
+
+Hashes do not authenticate the exporter or establish live source freshness.
+Exports contain private source text. Canonical round-trip, tampering, stale
+source and identity checks pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-59 standards-derived fixture suite.

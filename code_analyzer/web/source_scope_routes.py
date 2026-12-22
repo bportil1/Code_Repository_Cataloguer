@@ -89,3 +89,32 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
         finally:
             if output is not None:
                 output.close()
+
+    @app.post('/api/source-scope/export-canonical')
+    def export_canonical_scope():
+        from tempfile import TemporaryFile
+        from flask import send_file
+        from code_analyzer.structured_export import export_canonical_group
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) - {'revision', 'snapshot_id', 'allow_historical'}:
+            return jsonify({'error': 'Expected revision, snapshot identity and optional historical flag'}), 400
+        output = None
+        try:
+            output = TemporaryFile(mode='w+b')
+            manifest = export_canonical_group(index(analyzer.project_root), destination=output, **data)
+            output.seek(0)
+            response = send_file(output, mimetype='application/json', as_attachment=True,
+                download_name=f"code-analysis-{data['snapshot_id']}.json", max_age=0)
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['X-Code-Analysis-Snapshot'] = data['snapshot_id']
+            response.headers['X-Code-Analysis-State'] = manifest['verification']['status']['state']
+            response.call_on_close(output.close)
+            output = None
+            return response
+        except SourceIndexError as exc:
+            return jsonify({'error': str(exc)}), 409
+        except (ValueError, OSError, TypeError, OverflowError, RecursionError) as exc:
+            return jsonify({'error': str(exc)}), 400
+        finally:
+            if output is not None:
+                output.close()
