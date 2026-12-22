@@ -1036,6 +1036,13 @@
         return index;
       }, new Map()),
       edges: new Map(activeEdges.map(e => [e.id, e])),
+      relationships: activeEdges.reduce((index, edge) => {
+        for (const [id, direction] of [[edge.source, "outgoing"], [edge.target, "incoming"]]) {
+          if (!index.has(id)) index.set(id, []);
+          index.get(id).push({edge, direction});
+        }
+        return index;
+      }, new Map()),
       statements: new Map((artifact.statements || []).map(n => [n.id, n])),
       candidates: new Map([...(artifact.symbols || []).map(n => [n.symbol_id, n]),
         ...(artifact.references || []).map(n => [n.reference_id, n])]),
@@ -1149,6 +1156,27 @@
         if (candidate.resolution_basis) addLine(summary, "Resolution basis", candidate.resolution_basis);
       }
       nodeDetail.appendChild(summary);
+      const related = records.relationships.get(node.id) || [];
+      if (related.length) {
+        const panel = document.createElement("details");
+        const heading = document.createElement("summary");
+        const incoming = related.filter(r => r.direction === "incoming").length;
+        heading.textContent = `Relationships · ${incoming} incoming · ${related.length - incoming} outgoing`;
+        panel.appendChild(heading);
+        const owner = snapshot, ownerView = graphView;
+        for (const {edge, direction} of related) {
+          const otherId = direction === "incoming" ? edge.source : edge.target;
+          const other = records.nodes.get(otherId);
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = `${direction} · ${edge.relationship || edge.kind || "relationship"} · ${other?.name || otherId}`;
+          button.addEventListener("click", () => {
+            if (snapshot === owner && graphView === ownerView) void selectRecord("edge", edge.id);
+          });
+          panel.appendChild(button);
+        }
+        nodeDetail.appendChild(panel);
+      }
       if (treeLens() && !sequenceLens() && !controlLens() && !semanticLens()) {
         const navigation = document.createElement("div");
         navigation.className = "atlas-overview-list";

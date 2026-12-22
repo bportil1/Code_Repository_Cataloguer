@@ -719,3 +719,14 @@ revision verification.
 JavaScript syntax checks and focused tests pass. Browser/PAH acceptance
 remains unverified.
 Next: ATLAS95-55 node and relationship inspector.
+
+## ATLAS95-55 — node and relationship inspector
+
+The node inspector lists incoming and outgoing relationships for the
+active graph lens. Selecting a relationship opens its evidence and
+allows navigation to either endpoint with source synchronization.
+Relationship navigation uses the current snapshot and view.
+
+The list describes the active projection and inherits its analysis
+limitations. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-56 cross-file visualization.
