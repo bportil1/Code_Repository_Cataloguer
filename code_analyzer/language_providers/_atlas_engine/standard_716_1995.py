@@ -52,6 +52,7 @@ class IEEE1995Backend:
         from .cst_716_1995 import build_cst
         from .typed_ast_716_1995 import build_typed_ast
         from .ast_verification_716_1995 import verify_typed_ast
+        from .semantic_verification_716_1995 import verify_semantic_evidence
         from .reconciliation_716_1995 import reconcile_grammar
         from .symbols_716_1995 import build_symbol_table
         from .scopes_716_1995 import analyze_scopes
@@ -70,6 +71,11 @@ class IEEE1995Backend:
         cst = build_cst(parsed)
         ast = build_typed_ast(parsed, grammar, cst)
         symbols = build_symbol_table(ast)
+        structure = verify_typed_ast(ast, parsed.to_source())
+        scopes = analyze_scopes(ast, symbols)
+        types = analyze_types(ast, symbols)
+        expressions = validate_expressions(ast)
+        semantic_verification = verify_semantic_evidence(ast, symbols, scopes, types, expressions, structure)
         control_flow = build_control_flow(ast, parsed)
         signal_dependencies = build_signal_dependencies(ast)
         return {"standard_coverage_ledger": coverage_ledger(),
@@ -77,11 +83,12 @@ class IEEE1995Backend:
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
                 "standard_concrete_syntax": cst,
                 "standard_typed_ast": ast,
-                "standard_ast_verification": verify_typed_ast(ast, parsed.to_source()),
+                "standard_ast_verification": structure,
+                "standard_semantic_verification": semantic_verification,
                 "standard_symbol_table": symbols,
-                "standard_scope_analysis": analyze_scopes(ast, symbols),
-                "standard_type_analysis": analyze_types(ast, symbols),
-                "standard_expression_semantics": validate_expressions(ast),
+                "standard_scope_analysis": scopes,
+                "standard_type_analysis": types,
+                "standard_expression_semantics": expressions,
                 "standard_control_flow": control_flow,
                 "standard_data_flow": build_data_flow(ast, control_flow),
                 "standard_signal_dependencies": signal_dependencies,

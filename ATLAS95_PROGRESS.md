@@ -803,3 +803,16 @@ Verification describes tree integrity. Grammar conformance and semantics
 remain unverified. Tests cover the authored fixture suite, corrupted trees
 and a 6,000-node chain. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-62 semantic verification.
+
+## ATLAS95-62 — semantic verification
+
+Adds an integrity audit across the partial symbol, scope, type and expression
+evidence. It checks source-linked identities, scope chains and cycles,
+candidate references, type links and expression records. The report includes
+unresolved reference and expression-family counts and appears in the
+single-file summary and evidence view.
+
+An internally consistent report does not verify visibility, type compatibility
+or runtime behavior. Tests cover a parsed fixture and deliberately damaged
+evidence. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-63 graph verification.
