@@ -229,6 +229,12 @@ def inspect_grammar(parsed):
                 record.update(status="complex_signal_envelope_candidate_not_conformance",
                               production=tree["kind"].replace("_", "-"),
                               reference="6.21", complex_tree=tree)
+        if body[0].lexeme == "CALCULATE" and stmt.terminator is not None:
+            from .expressions_716_1995 import parse_calculation
+            tree = parse_calculation(body)
+            if tree:
+                record.update(status="calculate_subset_not_conformance", production="calculate-statement",
+                              reference="8.1", formal_lines="719–735", calculation_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -236,6 +242,7 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "calculate-statement", "reference": "8.1", "formal_lines": "719–735"},
                 {"name": "complex-signal-structure", "reference": "6.21", "formal_lines": "614–689"},
                 {"name": "extend-statement", "reference": "6.17", "formal_lines": "407–508"},
                 {"name": "establish-protocol-statement", "reference": "6.18", "formal_lines": "510–521"},

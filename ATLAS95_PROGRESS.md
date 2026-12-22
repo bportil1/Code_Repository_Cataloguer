@@ -324,3 +324,14 @@ Detailed statement grammar, nested control structures and execution order
 remain pending. Family labels are provisional where verbs are ambiguous.
 Focused synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-20 expressions and calculations.
+
+## ATLAS95-20 — expressions and calculations
+
+Partial §8.1 CALCULATE syntax projects assignments, reference selectors,
+grouping, unary and binary expressions and selected function candidates.
+Operator binding follows Table 8-1 for the supported operators, with
+left-to-right evaluation at equal precedence. Source spans are retained.
+Type checking, function signatures, conditions, COMPARE and full expression
+coverage remain pending. Focused synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-21 input/output.
