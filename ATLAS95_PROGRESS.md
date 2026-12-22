@@ -584,3 +584,11 @@ remain visible. Scheduling, temporal order and runtime occurrences
 remain unverified. Synthetic tests pass. Browser/PAH acceptance remains
 unverified.
 Next: ATLAS95-43 databus relationship graph.
+
+## ATLAS95-43 — databus relationship graph
+
+Adds source-anchored statement relationships to named configuration
+candidates within each unit. Nonliteral configuration fields remain
+unresolved. Protocol semantics and runtime binding remain unverified.
+Synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-44 cross-file resolution.

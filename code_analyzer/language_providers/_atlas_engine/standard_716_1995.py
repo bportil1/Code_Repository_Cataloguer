@@ -45,6 +45,7 @@ class IEEE1995Backend:
         from .types_716_1995 import analyze_types
         from .call_graph_716_1995 import build_call_graph
         from .resources_716_1995 import build_resource_graph
+        from .databus_graph_716_1995 import build_databus_graph
         from .timing_events_716_1995 import build_timing_event_graph
         from .data_flow_716_1995 import build_data_flow
         from .signal_dependencies_716_1995 import build_signal_dependencies
@@ -70,7 +71,8 @@ class IEEE1995Backend:
                 "standard_signal_dependencies": signal_dependencies,
                 "standard_timing_event_graph": build_timing_event_graph(ast, signal_dependencies),
                 "standard_call_graph": build_call_graph(ast),
-                "standard_resource_graph": build_resource_graph(ast)}, ()
+                "standard_resource_graph": build_resource_graph(ast),
+                "standard_databus_graph": build_databus_graph(ast, parsed.to_source())}, ()
 
     def project_syntax(self, lexical, evidence):
         from .typed_ast_716_1995 import project_typed_syntax
