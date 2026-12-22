@@ -707,3 +707,15 @@ the AST are omitted and counted in the view metadata. Runtime semantics
 remain unverified. Synthetic tests and JavaScript syntax checks pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-54 bidirectional source synchronization.
+
+## ATLAS95-54 — bidirectional source synchronization
+
+Source lookup now includes detailed AST records and comments alongside
+the active graph lens. Matches are ordered by source span size. Selecting
+an AST-only result switches to Detailed AST and synchronizes the selection.
+Double-clicking source also invokes lookup. Source highlighting retains
+revision verification.
+
+JavaScript syntax checks and focused tests pass. Browser/PAH acceptance
+remains unverified.
+Next: ATLAS95-55 node and relationship inspector.

@@ -1258,25 +1258,61 @@
   function locateSource() {
     if (!records || sourceStale) return;
     const start = sourceText.selectionStart, end = sourceText.selectionEnd;
+    const owner = snapshot, ownerView = graphView;
     ++selectionSerial;
     clearExcerpt();
     sourceStatus.textContent = "Choose a matching record to verify its source revision.";
     sourceMatches.replaceChildren();
-    const matches = [...records.nodes.values()].filter(node => {
-      const range = bounds(recordSpan(node));
+    const overlaps = span => {
+      const range = bounds(span);
       if (!range) return false;
-      return start === end ? (range[0] <= start && start < range[1]) || (range[0] === range[1] && start === range[0]) : range[0] < end && range[1] > start;
+      return start === end ? (range[0] <= start && start < range[1]) ||
+        (range[0] === range[1] && start === range[0]) : range[0] < end && range[1] > start;
+    };
+    const active = [...records.nodes.values()];
+    const ast = snapshot.provider_artifact?.structural_ast?.nodes || [];
+    const candidates = new Map(active.filter(n => overlaps(recordSpan(n))).map(n => [n.id, {node:n, ast:false}]));
+    // Include detailed syntax absent from the selected relationship lens.
+    if (snapshot.language === "atlas" && snapshot.provider_artifact?.standard_typed_ast) {
+      for (const node of ast) {
+        if (!candidates.has(node.id) && overlaps(recordSpan(node))) candidates.set(node.id, {node, ast:true});
+      }
+    }
+    const comments = (snapshot.provider_artifact?.standard_comment_records?.records || []).filter(c => overlaps(c.span));
+    const matches = [...candidates.values()].sort((a,b) => {
+      const x = bounds(recordSpan(a.node)), y = bounds(recordSpan(b.node));
+      return (x[1]-x[0]) - (y[1]-y[0]) || x[0]-y[0];
     });
-    if (matches.length === 1) { void selectRecord("node", matches[0].id); return; }
+    if (matches.length === 1 && !matches[0].ast && !comments.length) {
+      void selectRecord("node", matches[0].node.id);
+      return;
+    }
     const note = document.createElement("span");
-    note.textContent = matches.length ? `${matches.length} overlapping records; choose one:` : "No graph record covers this source selection.";
+    note.textContent = matches.length || comments.length ? "Matching source records, smallest spans first:" : "No matching source records.";
     sourceMatches.appendChild(note);
-    for (const node of matches) {
+    for (const {node, ast: detailed} of matches) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = `${node.kind}: ${node.name || node.id} (${node.id})`;
-      const owner = snapshot, ownerView = graphView;
-      button.addEventListener("click", () => { if (snapshot === owner && graphView === ownerView) void selectRecord("node", node.id); });
+      button.textContent = `${node.kind}: ${node.name || node.id}${detailed ? " · Detailed AST" : ""}`;
+      button.addEventListener("click", () => {
+        if (snapshot !== owner || graphView !== ownerView || sourceStale) return;
+        if (detailed) {
+          graphMode.value = "syntax";
+          graphMode.dispatchEvent(new Event("change"));
+        }
+        void selectRecord("node", node.id);
+      });
+      sourceMatches.appendChild(button);
+    }
+    for (const comment of comments) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${comment.kind} · line ${comment.span.start.line}`;
+      button.addEventListener("click", () => {
+        if (snapshot !== owner || graphView !== ownerView || sourceStale) return;
+        clearSelection();
+        void verifySelection(comment.span, ++selectionSerial);
+      });
       sourceMatches.appendChild(button);
     }
   }
@@ -1604,6 +1640,7 @@
     void showGraph(snapshot, graphView, generation);
   });
   sourceLocate.addEventListener("click", locateSource);
+  sourceText.addEventListener("dblclick", locateSource);
   sourceVerify.addEventListener("click", () => void verifySelection(selection?.span, ++selectionSerial));
   graphRetry.addEventListener("click", () => {
     if (snapshot) void showGraph(snapshot, graphView, generation);
