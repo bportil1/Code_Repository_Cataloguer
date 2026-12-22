@@ -54,6 +54,9 @@
   let syntaxView = null;
   let sequenceView = null;
   let controlView = null;
+  let semanticViews = {};
+  const semanticLens = () => graphMode.value.startsWith("semantic-");
+  const semanticView = () => semanticViews[graphMode.value.slice(9)];
   const controlLens = () => graphMode.value === "control";
   const treeLens = () => graphMode.value !== "candidate";
   const sequenceLens = () => graphMode.value === "sequence";
@@ -66,7 +69,11 @@
     if (candidate) candidate.disabled = !candidateView || language() === "python";
     if (syntax) syntax.disabled = !syntaxView;
     if (sequence) sequence.disabled = !sequenceView;
-    graphMode.disabled = [candidateView, syntaxView, sequenceView, controlView].filter(Boolean).length < 2;
+    for (const key of ["data", "calls", "signals", "resources", "timing", "databus"]) {
+      const option = byId("atlas-mode-semantic-" + key);
+      if (option) option.disabled = !semanticViews[key];
+    }
+    graphMode.disabled = [candidateView, syntaxView, sequenceView, controlView, ...Object.values(semanticViews)].filter(Boolean).length < 2;
   }
   let tableItems = [];
   let graphWorkbench = null;
@@ -855,6 +862,7 @@
     sourceStatus.textContent = "Analyze a file to inspect its source.";
     snapshot = null;
     graphView = candidateView = syntaxView = sequenceView = controlView = null;
+    semanticViews = {};
     tableItems = [];
     graphMode.value = language() === "python" ? "syntax" : "candidate";
     updateLensOptions();
@@ -1010,7 +1018,8 @@
     const syntax = !flow && treeLens() && syntaxView && artifact.structural_ast;
     const original = flow ? flow.nodes : syntax ? artifact.structural_ast.nodes : artifact.graph.nodes;
     const byNode = new Map(original.map(n => [n.id, n]));
-    const activeNodes = sequenceLens() ? sequenceView.nodes.map(n => byNode.get(n.id)) : original;
+    const activeNodes = semanticLens() ? graphView.nodes.map(n => byNode.get(n.id)) :
+      sequenceLens() ? sequenceView.nodes.map(n => byNode.get(n.id)) : original;
     if (activeNodes.some(n => !n)) throw new Error("Graph record missing from syntax artifact");
     const activeEdges = flow ? flow.edges : syntax ? graphView.edges.map(e => ({...e, relationship: e.kind,
       evidence: sequenceLens() ? "adjacent statement starts in textual source order; not execution flow" : "parent-linked syntax hierarchy; not execution flow"})) : artifact.graph.edges;
@@ -1140,7 +1149,7 @@
         if (candidate.resolution_basis) addLine(summary, "Resolution basis", candidate.resolution_basis);
       }
       nodeDetail.appendChild(summary);
-      if (treeLens() && !sequenceLens() && !controlLens()) {
+      if (treeLens() && !sequenceLens() && !controlLens() && !semanticLens()) {
         const navigation = document.createElement("div");
         navigation.className = "atlas-overview-list";
         const owner = snapshot, ownerView = graphView;
@@ -1372,11 +1381,13 @@
     syntaxView = data.ast_graph_view;
     sequenceView = data.source_sequence_view;
     controlView = data.control_flow_view;
+    semanticViews = data.semantic_graph_views || {};
     const flow = snapshot.provider_artifact?.control_flow;
     if (Boolean(controlView) !== Boolean(flow) || (flow && (flow.schema !== "code-analyzer.control-flow@1" ||
         flow.source_revision !== syntaxView?.source_revision || flow.analysis_revision !== controlView.source_revision)))
       throw new Error("Control flow artifact does not match the analysis revision");
-    const views = {syntax:syntaxView, candidate:candidateView, sequence:sequenceView, control:controlView};
+    const views = {syntax:syntaxView, candidate:candidateView, sequence:sequenceView, control:controlView,
+      ...Object.fromEntries(Object.entries(semanticViews).map(([key, value]) => ["semantic-" + key, value]))};
     const is1995 = data.snapshot.provider_artifact?.configuration?.standard_profile?.id === "ieee-716-1995";
     const initialLens = preferredLens && views[preferredLens] ? preferredLens :
       requestedLanguage === "python" || is1995 ? "syntax" : "candidate";
@@ -1581,7 +1592,7 @@
   nodeFilter.addEventListener("input", showNodes);
   graphMode.addEventListener("change", () => {
     if (!snapshot) return;
-    const view = controlLens() ? controlView : sequenceLens() ? sequenceView : treeLens() ? syntaxView : candidateView;
+    const view = semanticLens() ? semanticView() : controlLens() ? controlView : sequenceLens() ? sequenceView : treeLens() ? syntaxView : candidateView;
     if (!view || (language() === "python" && !treeLens())) {
       graphMode.value = graphView === controlView && controlView ? "control" : graphView === sequenceView ? "sequence" : graphView === syntaxView ? "syntax" : "candidate";
       return;

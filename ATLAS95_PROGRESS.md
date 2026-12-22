@@ -694,3 +694,16 @@ Exports retain syntax candidates and do not establish semantic closure.
 JavaScript syntax checks and synthetic tests pass. Browser/PAH acceptance
 remains unverified.
 Next: ATLAS95-53 semantic graph lenses.
+
+## ATLAS95-53 — semantic graph lenses
+
+Adds shared graph-view projections for data flow, procedure calls, signal
+dependencies, file resources, timing/events and databus candidates.
+The single-file view selector exposes these lenses for the 1995 profile.
+Selections reuse AST source anchors and revision verification.
+
+Edges remain partial candidates. Relationships with endpoints absent from
+the AST are omitted and counted in the view metadata. Runtime semantics
+remain unverified. Synthetic tests and JavaScript syntax checks pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-54 bidirectional source synchronization.

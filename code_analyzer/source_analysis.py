@@ -41,6 +41,10 @@ def atlas_syntax_response(relative, root, config):
         if config.standard_profile == "ieee-716-1995":
             from .program_graph_presentation import program_graph_view
             from .overview_presentation import overview_graph_view
+            from .semantic_graph_presentation import semantic_graph_views
+            response["semantic_graph_views"] = semantic_graph_views(
+                snapshot["provider_artifact"], relative_path=snapshot["relative_path"],
+                source_revision=views["ast_graph_view"]["source_revision"])
             response["overview_graph_view"] = overview_graph_view(
                 snapshot["provider_artifact"]["standard_program_overview"],
                 relative_path=snapshot["relative_path"],

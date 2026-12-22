@@ -384,6 +384,12 @@
               <option id="atlas-mode-syntax" value="syntax">Detailed AST hierarchy</option>
               <option id="atlas-mode-sequence" value="sequence">Statement source sequence</option>
               <option id="atlas-mode-control" value="control" disabled>Provider control flow</option>
+              <option id="atlas-mode-semantic-data" value="semantic-data" disabled>Data flow candidates</option>
+              <option id="atlas-mode-semantic-calls" value="semantic-calls" disabled>Procedure calls candidates</option>
+              <option id="atlas-mode-semantic-signals" value="semantic-signals" disabled>Signal dependencies candidates</option>
+              <option id="atlas-mode-semantic-resources" value="semantic-resources" disabled>File resources candidates</option>
+              <option id="atlas-mode-semantic-timing" value="semantic-timing" disabled>Timing and events candidates</option>
+              <option id="atlas-mode-semantic-databus" value="semantic-databus" disabled>Databus candidates</option>
             </select>
             <p class="muted">Candidate relationships show source order and provisional references. Detailed AST shows native Python nodes or ATLAS block candidates, statements, groups and tokens. Python nodes without independent source positions are explicitly marked; derived spans are not exact token positions. Statement source sequence lists every recognized statement in textual order, including nested statements, but excludes expression and token records (available in Detailed AST). Control flow is available only when a provider supplies an explicit model; it is not inferred from source order or containment and is not observed execution. The table follows the selected view.</p>
             <p id="atlas-graph-status" class="muted" role="status">Analyze a file to visualize its graph.</p>
