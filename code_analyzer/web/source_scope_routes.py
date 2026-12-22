@@ -118,3 +118,16 @@ def register_source_scope_routes(app, analyzer, *, extra_excludes=(), use_gitign
         finally:
             if output is not None:
                 output.close()
+
+    @app.post('/api/source-scope/verify-cross-file')
+    def verify_cross_file():
+        from code_analyzer.cross_file_verification import verify_cross_file_snapshot
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) - {'revision', 'snapshot_id', 'allow_historical'}:
+            return jsonify({'error': 'Expected revision, snapshot identity and optional historical flag'}), 400
+        try:
+            return jsonify(verify_cross_file_snapshot(index(analyzer.project_root), **data))
+        except SourceIndexError as exc:
+            return jsonify({'error': str(exc)}), 409
+        except (ValueError, OSError, TypeError, OverflowError, RecursionError) as exc:
+            return jsonify({'error': str(exc)}), 400

@@ -828,3 +828,17 @@ Graph integrity does not establish runtime execution or binding. Tests cover
 nonempty projections and deliberately damaged graph evidence. Browser/PAH
 acceptance remains unverified.
 Next: ATLAS95-64 cross-file verification.
+
+## ATLAS95-64 — cross-file verification
+
+Adds an on-demand audit of retained group candidate links, local source
+identities, graph endpoints and file-pair coverage. The group interface
+verifies the snapshot and index before displaying the cross-file report.
+Historical or partial evidence requires explicit selection.
+
+The 1995 profile currently has cross-file resolution disabled. The report
+shows resolution unavailable for that profile. Candidate consistency does
+not establish visibility, type compatibility or runtime binding.
+Tests cover candidate pairs, damaged evidence, unavailable resolution and
+historical snapshots. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-65 revision compatibility.

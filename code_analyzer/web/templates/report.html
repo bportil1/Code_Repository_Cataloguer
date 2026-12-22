@@ -267,6 +267,14 @@
               <button id="atlas-export-run" type="button" disabled>Download analysis</button>
               <p id="atlas-export-status" role="status" class="muted"></p>
             </section>
+            <details id="atlas-cross-verify-panel">
+              <summary>Cross-file verification</summary>
+              <p class="muted">Check retained candidate links, source identities and file-pair evidence.</p>
+              <label><input id="atlas-cross-verify-historical" type="checkbox"> Allow historical or partial evidence</label>
+              <button id="atlas-cross-verify-run" type="button" disabled>Verify cross-file evidence</button>
+              <p id="atlas-cross-verify-status" role="status" class="muted"></p>
+              <pre id="atlas-cross-verify-report" hidden></pre>
+            </details>
             <details id="atlas-snapshot-audit" hidden>
               <summary>Snapshot, index and diagnostic consistency</summary>
               <p class="muted">Verify the retained snapshot against its indexed evidence, including the selected group graph record. Counts describe retained analysis, not runtime execution. Verification is read-only and is not an atomic filesystem snapshot.</p>

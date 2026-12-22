@@ -104,6 +104,50 @@
   const groupPanel = byId("atlas-group-results");
   const groupStatus = byId("atlas-group-status");
   const groupFiles = byId("atlas-group-files");
+  const crossVerifyRun = byId("atlas-cross-verify-run");
+  const crossVerifyHistorical = byId("atlas-cross-verify-historical");
+  const crossVerifyStatus = byId("atlas-cross-verify-status");
+  const crossVerifyReport = byId("atlas-cross-verify-report");
+  let crossVerifySerial = 0;
+  function resetCrossVerify() {
+    ++crossVerifySerial;
+    crossVerifyRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    crossVerifyHistorical.checked = false;
+    crossVerifyStatus.textContent = "";
+    crossVerifyReport.hidden = true;
+    crossVerifyReport.textContent = "";
+  }
+  crossVerifyHistorical.addEventListener("change", resetCrossVerifyFlag);
+  function resetCrossVerifyFlag() {
+    const checked = crossVerifyHistorical.checked;
+    resetCrossVerify();
+    crossVerifyHistorical.checked = checked;
+  }
+  crossVerifyRun.addEventListener("click", async () => {
+    const group = groupResult;
+    if (!group?.analysis_snapshot || group.source_index?.state !== "indexed" || crossVerifyRun.disabled) return;
+    const serial = ++crossVerifySerial;
+    const active = () => groupResult === group && serial === crossVerifySerial;
+    crossVerifyRun.disabled = true;
+    crossVerifyStatus.textContent = "Verifying retained cross-file evidence…";
+    crossVerifyReport.hidden = true;
+    try {
+      const report = await jsonRequest("/api/source-scope/verify-cross-file", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({
+          revision:group.analysis_revision, snapshot_id:group.analysis_snapshot.snapshot_id,
+          allow_historical:crossVerifyHistorical.checked})});
+      if (!active()) return;
+      if (report.schema !== "code-analyzer.cross-file-verification@1" ||
+          report.analysis_revision !== group.analysis_revision || report.snapshot_id !== group.analysis_snapshot.snapshot_id)
+        throw new Error("Mismatched verification response");
+      crossVerifyStatus.textContent = `${report.status} · ${report.counts.candidate_edges} candidate links · source ${report.source_status.state}. Semantic linkage remains unverified.`;
+      crossVerifyReport.textContent = JSON.stringify(report,null,2);
+      crossVerifyReport.hidden = false;
+    } catch (error) {
+      if (active()) crossVerifyStatus.textContent = `Verification failed: ${error.message}`;
+    } finally { if (active()) crossVerifyRun.disabled = false; }
+  });
+
   const exportPanel = byId("atlas-export-panel");
   const exportRun = byId("atlas-export-run");
   const exportHistorical = byId("atlas-export-historical");
@@ -111,6 +155,7 @@
   const exportStatus = byId("atlas-export-status");
   let exportSerial = 0;
   function resetExport() {
+    resetCrossVerify();
     ++exportSerial;
     if (exportPanel) exportPanel.hidden = !groupResult?.analysis_snapshot;
     if (exportHistorical) exportHistorical.checked = false;
@@ -868,6 +913,7 @@
       clearAudit();
       relationshipOffset = 0;
       renderRelationships();
+      resetCrossVerify();
       const {analyzed, failed, stale} = result.counts;
       const graph = result.graphs?.ast_graph_view?.graph_view;
       const cross = result.cross_file_candidates;
