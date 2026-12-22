@@ -40,13 +40,16 @@ class IEEE1995Backend:
         from .cst_716_1995 import build_cst
         from .typed_ast_716_1995 import build_typed_ast
         from .reconciliation_716_1995 import reconcile_grammar
+        from .symbols_716_1995 import build_symbol_table
         grammar = inspect_grammar(parsed)
         cst = build_cst(parsed)
+        ast = build_typed_ast(parsed, grammar, cst)
         return {"standard_coverage_ledger": coverage_ledger(),
                 "standard_formal_grammar": grammar,
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
                 "standard_concrete_syntax": cst,
-                "standard_typed_ast": build_typed_ast(parsed, grammar, cst)}, ()
+                "standard_typed_ast": ast,
+                "standard_symbol_table": build_symbol_table(ast)}, ()
 
     def project_syntax(self, lexical, evidence):
         from .typed_ast_716_1995 import project_typed_syntax

@@ -486,3 +486,14 @@ The report measures observed shapes, not complete grammar coverage.
 Synthetic reconciliation tests pass. Independent conformance review
 and browser/PAH acceptance remain unverified.
 Next: ATLAS95-33 symbol table.
+
+## ATLAS95-33 — symbol table
+
+Adds a structural declaration inventory for recognized labels within
+program, module and procedure scopes. Symbols retain AST links and source
+spans. Repeated names in the same structural scope receive warnings.
+
+Visibility, namespace rules, external linkage and reference resolution
+remain pending. Duplicate warnings are candidates for review.
+Synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-34 scope and lifetime.
