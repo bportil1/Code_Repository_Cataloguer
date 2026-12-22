@@ -437,3 +437,16 @@ pending. No timing or concurrent tasks are executed. Synthetic tests cover
 timer forms, nested DO structures, recovery and source round trips.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-29 databus operations.
+
+## ATLAS95-29 — databus syntax envelopes
+
+Partial §13 static projection identifies DO EXCHANGE, UPDATE/FETCH
+protocol and exchange forms, and exchange-configuration boundary statements.
+Fields retain source spans as candidates, with balanced parentheses.
+Existing timing and file-access forms remain distinct.
+
+Protocol parameters, device and data fields, reference resolution and
+semantic validation remain pending. No bus access is performed. Synthetic
+tests cover nesting, malformed forms and source round trips.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-30 fields and subfields.

@@ -303,6 +303,13 @@ def inspect_grammar(parsed):
                 record.update(status="timing_partial_not_conformance",
                               production=tree["kind"].replace("_", "-"),
                               reference="12.0", timing_tree=tree)
+        if body[0].lexeme in ("DO", "UPDATE", "FETCH", "ENABLE", "CONNECT", "DISCONNECT", "DISABLE") and stmt.terminator is not None:
+            from .databus_716_1995 import parse_databus
+            tree = parse_databus(body)
+            if tree:
+                record.update(status="databus_envelope_not_conformance",
+                              production=tree["kind"].replace("_", "-"),
+                              reference="13", databus_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -310,6 +317,7 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "databus-statements", "reference": "13.2–13.8", "formal_lines": "1311–1409"},
                 {"name": "timing-statements", "reference": "12.2–12.5", "formal_lines": "1200–1267"},
                 {"name": "digital-statements", "reference": "11.4", "formal_lines": "1143–1187"},
                 {"name": "multiple-action-statements", "reference": "11.3", "formal_lines": "1074–1141"},
