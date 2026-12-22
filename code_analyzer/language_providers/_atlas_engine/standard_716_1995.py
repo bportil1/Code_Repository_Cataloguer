@@ -12,6 +12,10 @@ class Bootstrap1995Hierarchy(SyntaxHierarchy):
 
 
 class IEEE1995Backend:
+    def extract_subtree(self, artifact, root_id, *, source=None):
+        from .subtree_716_1995 import extract_subtree
+        return extract_subtree(artifact["standard_typed_ast"], root_id, source=source)
+
     def program_representation(self, sources):
         from .program_representation_716_1995 import build_program_representation
         return build_program_representation(sources)

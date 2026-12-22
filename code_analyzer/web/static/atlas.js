@@ -1155,6 +1155,33 @@
           });
           navigation.appendChild(button);
         };
+        if (snapshot.language === "atlas" && snapshot.provider_artifact?.standard_typed_ast) {
+          const exportButton = document.createElement("button");
+          exportButton.type = "button";
+          exportButton.textContent = "Export subtree JSON";
+          exportButton.addEventListener("click", () => {
+            if (snapshot !== owner || graphView !== ownerView) return;
+            const selected = new Set(), pending = [node.id];
+            while (pending.length) {
+              const id = pending.pop();
+              if (selected.has(id)) return;
+              selected.add(id);
+              for (const child of records.children.get(id) || []) pending.push(child.id);
+            }
+            const payload = {schema:"code-analyzer.atlas.ieee716-1995.subtree@1",
+              root_id:node.id, original_parent_id:node.parent_id || null,
+              source_sha256:owner.source_sha256, relative_path:owner.relative_path,
+              span:node.span, nodes:[...records.nodes.values()].filter(n => selected.has(n.id))
+                .map(n => n.id === node.id ? {...n, parent_id:null} : n)};
+            const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"}));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "atlas-subtree.json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          });
+          navigation.appendChild(exportButton);
+        }
         addTarget("Parent", records.nodes.get(node.parent_id));
         for (const child of records.children.get(node.id) || []) addTarget("Child", child);
         if (navigation.childElementCount) nodeDetail.appendChild(navigation);

@@ -683,3 +683,14 @@ comment verifies the source revision before highlighting its span.
 Synthetic tests and JavaScript syntax checks pass. Browser/PAH acceptance
 remains unverified.
 Next: ATLAS95-52 subtree extraction.
+
+## ATLAS95-52 — subtree extraction
+
+Adds structural subtree extraction with original IDs, root parent metadata
+and optional source excerpt. The Detailed AST inspector offers JSON export
+of the selected subtree with source identity and spans.
+
+Exports retain syntax candidates and do not establish semantic closure.
+JavaScript syntax checks and synthetic tests pass. Browser/PAH acceptance
+remains unverified.
+Next: ATLAS95-53 semantic graph lenses.
