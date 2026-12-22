@@ -1019,6 +1019,13 @@
       confidence:n.status})) : snapshot.items;
     records = {
       nodes: new Map(activeNodes.map(n => [n.id, n])),
+      children: activeNodes.reduce((index, n) => {
+        if (n.parent_id) {
+          if (!index.has(n.parent_id)) index.set(n.parent_id, []);
+          index.get(n.parent_id).push(n);
+        }
+        return index;
+      }, new Map()),
       edges: new Map(activeEdges.map(e => [e.id, e])),
       statements: new Map((artifact.statements || []).map(n => [n.id, n])),
       candidates: new Map([...(artifact.symbols || []).map(n => [n.symbol_id, n]),
@@ -1133,6 +1140,25 @@
         if (candidate.resolution_basis) addLine(summary, "Resolution basis", candidate.resolution_basis);
       }
       nodeDetail.appendChild(summary);
+      if (treeLens() && !sequenceLens() && !controlLens()) {
+        const navigation = document.createElement("div");
+        navigation.className = "atlas-overview-list";
+        const owner = snapshot, ownerView = graphView;
+        const addTarget = (label, target) => {
+          if (!target || !records.nodes.has(target.id)) return;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = label + ": " + (target.name || target.kind) +
+            (target.field ? ` · ${target.field}${Number.isInteger(target.field_index) ? `[${target.field_index}]` : ""}` : "");
+          button.addEventListener("click", () => {
+            if (snapshot === owner && graphView === ownerView) void selectRecord("node", target.id);
+          });
+          navigation.appendChild(button);
+        };
+        addTarget("Parent", records.nodes.get(node.parent_id));
+        for (const child of records.children.get(node.id) || []) addTarget("Child", child);
+        if (navigation.childElementCount) nodeDetail.appendChild(navigation);
+      }
     }
     // Reveal selected row if the existing text filter hides it.
     if (nodeId && !rows.has(nodeId) && nodeFilter.value && tableItems.some(item => item.id === nodeId)) {
@@ -1324,7 +1350,9 @@
         flow.source_revision !== syntaxView?.source_revision || flow.analysis_revision !== controlView.source_revision)))
       throw new Error("Control flow artifact does not match the analysis revision");
     const views = {syntax:syntaxView, candidate:candidateView, sequence:sequenceView, control:controlView};
-    const initialLens = preferredLens && views[preferredLens] ? preferredLens : requestedLanguage === "python" ? "syntax" : "candidate";
+    const is1995 = data.snapshot.provider_artifact?.configuration?.standard_profile?.id === "ieee-716-1995";
+    const initialLens = preferredLens && views[preferredLens] ? preferredLens :
+      requestedLanguage === "python" || is1995 ? "syntax" : "candidate";
     graphView = views[initialLens];
     graphMode.value = initialLens;
     updateLensOptions();

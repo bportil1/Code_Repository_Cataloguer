@@ -660,3 +660,14 @@ overview_graph_view with source anchors in the shared graph format.
 Overview coverage remains partial. UI lens selection and browser/PAH
 acceptance remain unverified. Synthetic tests pass.
 Next: ATLAS95-50 detailed AST viewer.
+
+## ATLAS95-50 — detailed AST viewer
+
+The single-file viewer defaults to Detailed AST for the 1995 profile.
+Syntax selection now offers parent and child navigation, including field
+names and indexes. Navigation reuses the existing graph selection and
+revision-checked source highlighting. Existing graph lenses remain available.
+
+JavaScript syntax checks and focused Python tests pass. Live browser/PAH
+acceptance remains unverified.
+Next: ATLAS95-51 comment visualization.
