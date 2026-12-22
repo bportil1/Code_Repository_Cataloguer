@@ -910,3 +910,22 @@ test-client pass would still leave interactive browser acceptance pending.
 No PAH integration or full IEEE conformance is established by this report.
 
 Next: ATLAS95-69 PAH integration acceptance.
+
+## ATLAS95-69 — PAH integration acceptance
+
+Adds a local host-contract acceptance command. It checks fresh adapter
+instances, explicit repository binding, host-owned detached launch policy,
+strict process configuration and isolated subprocess configuration for two
+temporary repositories. With Flask available it also checks the launch
+specification and runs the standalone Flask route checks.
+
+Run from the project root with
+`PYTHONPATH=. python scripts/atlas95_pah_acceptance.py`.
+Use `--require-web` to make missing Flask a failure. Without that flag,
+missing web dependencies produce a partial report. Failed checks exit nonzero.
+
+Local adapter and process configuration checks passed. Flask was unavailable,
+so launch-spec and route checks remain pending in this environment. No live
+PAH host, managed process supervision or interactive browser was verified.
+
+Next: ATLAS95-70 documentation and coverage report.
