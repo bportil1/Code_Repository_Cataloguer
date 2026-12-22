@@ -450,3 +450,15 @@ semantic validation remain pending. No bus access is performed. Synthetic
 tests cover nesting, malformed forms and source round trips.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-30 fields and subfields.
+
+## ATLAS95-30 — fields and subfields
+
+Partial §14 annotations identify selected field families by leading
+keywords within existing candidate fields. Source spans and parent
+identities are preserved. Unknown fields remain unchanged.
+
+These annotations use prefixes only. Complete subfield productions,
+value validation, modifiers and noun resolution remain pending.
+Synthetic tests cover source spans and round trips. Browser/PAH
+acceptance remains unverified.
+Next: ATLAS95-31 nouns and modifiers.

@@ -201,6 +201,8 @@ def build_typed_ast(parsed, grammar, cst):
     group_control_structures(nodes, records, positions, add, diagnostics)
     from .timing_716_1995 import group_timing
     group_timing(nodes, records, positions, add, diagnostics)
+    from .fields_716_1995 import annotate_fields
+    annotate_fields(nodes, source, positions, add)
 
     summary = {"node_count": len(nodes),
                "node_kinds": dict(sorted(Counter(n["kind"] for n in nodes).items())),
