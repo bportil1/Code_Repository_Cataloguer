@@ -592,3 +592,14 @@ candidates within each unit. Nonliteral configuration fields remain
 unresolved. Protocol semantics and runtime binding remain unverified.
 Synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-44 cross-file resolution.
+
+## ATLAS95-44 — cross-file resolution
+
+Adds explicit multi-source candidate lookup through the 1995 backend.
+Only GLOBAL and EXTERNAL declaration candidates in other supplied sources
+are considered for unresolved data references. Ambiguities remain visible.
+No filesystem discovery or external access is performed.
+
+Linkage compatibility and visibility remain unverified. Synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-45 directory-level analysis.

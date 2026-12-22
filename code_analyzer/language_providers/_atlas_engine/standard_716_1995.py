@@ -12,6 +12,10 @@ class Bootstrap1995Hierarchy(SyntaxHierarchy):
 
 
 class IEEE1995Backend:
+    def resolve_sources(self, sources):
+        from .cross_file_716_1995 import resolve_cross_file
+        return resolve_cross_file(sources)
+
     def metadata(self, profile):
         return {"id": profile.profile_id, "reference": profile.reference,
                 "profile_revision": profile.revision,
