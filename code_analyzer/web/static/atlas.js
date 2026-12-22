@@ -292,7 +292,7 @@
   const systemPage = byId("atlas-system-page");
   let systemAttempt = 0, systemWorkbench = null, systemContext = null, systemSelected = null;
   let systemOffset = 0;
-  const fileLens = {ast_graph_view: "syntax", source_sequence_view: "sequence", graph_view: "candidate", control_flow_view: "control"};
+  const fileLens = {cross_file_view: "candidate", ast_graph_view: "syntax", source_sequence_view: "sequence", graph_view: "candidate", control_flow_view: "control"};
 
   const audit = name => byId(`atlas-audit-${name}`);
   const auditPanel = byId("atlas-snapshot-audit");
@@ -397,6 +397,66 @@
   audit("next").addEventListener("click", () => void verifyAudit(auditOffset+pageSize));
   audit("historical").addEventListener("change",clearAudit);
 
+  const crossPanel = byId("atlas-cross-panel"), crossStatus = byId("atlas-cross-status");
+  const crossRecords = byId("atlas-cross-records"), crossDetail = byId("atlas-cross-detail");
+  const crossEvidence = byId("atlas-cross-evidence"), crossActions = byId("atlas-cross-actions");
+  let crossOffset = 0, crossSelected = null;
+  function clearCross() {
+    crossPanel.hidden = true;
+    crossPanel.open = false;
+    crossOffset = 0;
+    crossSelected = null;
+    crossStatus.replaceChildren();
+    crossRecords.replaceChildren();
+    crossActions.replaceChildren();
+    crossEvidence.textContent = "";
+    crossDetail.hidden = true;
+  }
+  function renderCross() {
+    const ctx = systemContext;
+    if (!ctx || ctx.lens !== "cross_file_view") return;
+    const outcomes = ctx.result.cross_file_candidates.references;
+    const filtered = outcomes.filter(o => !crossStatus.value || o.status === crossStatus.value);
+    const page = filtered.slice(crossOffset,crossOffset+pageSize);
+    crossRecords.replaceChildren();
+    for (const outcome of page) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${outcome.reference.path} · ${outcome.reference.name} · ${outcome.status.replaceAll("_"," ")}`;
+      button.addEventListener("click", () => {
+        if (systemContext !== ctx) return;
+        crossSelected = outcome;
+        crossDetail.hidden = false;
+        crossEvidence.textContent = JSON.stringify(outcome,null,2);
+        crossActions.replaceChildren();
+        const endpoints = [["Reference",outcome.reference], ...outcome.targets.map(t => ["Candidate",t]),
+          ...(outcome.local_candidates || []).map(t => ["Local candidate",t]),
+          ...(outcome.suppressed_remote_candidates || []).map(t => ["Suppressed",t]),
+          ...(outcome.incompatible_kind_candidates || []).map(t => ["Kind mismatch",t])];
+        for (const [label, endpoint] of endpoints) {
+          const file = ctx.files.get(endpoint.source_id);
+          if (file?.status !== "analyzed") continue;
+          const action = document.createElement("button");
+          action.type = "button";
+          action.textContent = `${label}: ${endpoint.path} · ${endpoint.name}`;
+          action.addEventListener("click", () => {
+            if (systemContext !== ctx || crossSelected !== outcome) return;
+            const available = file.analysis?.graph_view?.nodes?.some(n => n.id === endpoint.local_id);
+            openGroupFile(ctx.result,file,"candidate",available ? {kind:"node",id:endpoint.local_id} : null,true);
+          });
+          crossActions.appendChild(action);
+        }
+      });
+      crossRecords.appendChild(button);
+    }
+    byId("atlas-cross-page").textContent = filtered.length ? `${crossOffset+1}–${crossOffset+page.length} / ${filtered.length}` : "0 outcomes";
+    byId("atlas-cross-prev").disabled = crossOffset === 0;
+    byId("atlas-cross-next").disabled = crossOffset + pageSize >= filtered.length;
+  }
+  crossStatus.addEventListener("change", () => { crossOffset = 0; crossSelected = null; crossDetail.hidden = true; renderCross(); });
+  byId("atlas-cross-prev").addEventListener("click", () => { crossOffset = Math.max(0,crossOffset-pageSize); renderCross(); });
+  byId("atlas-cross-next").addEventListener("click", () => { if (!byId("atlas-cross-next").disabled) { crossOffset += pageSize; renderCross(); } });
+
   function clearSystemSelection() {
     systemSelected = null;
     clearAudit();
@@ -409,6 +469,7 @@
   function clearSystem() {
     ++systemAttempt;
     systemContext = null;
+    clearCross();
     const previous = systemWorkbench;
     systemWorkbench = null;
     previous?.destroy();
@@ -479,6 +540,7 @@
     const fileSummary = file => file && ({path:file.path, source_id:file.source_id, status:file.status,
       source_sha256:file.source_sha256, error:file.error});
     const detail = {analysis_revision:ctx.result.analysis_revision, complete:ctx.result.complete,
+      ...(ctx.cross?.byNode.has(id) ? {reference_outcomes:ctx.cross.byNode.get(id)} : {}),
       membership_current:ctx.result.membership_current, record, mapping, file:fileSummary(row)};
     function button(parent, label, action) {
       const el = document.createElement("button");
@@ -561,7 +623,8 @@
 
   async function showSystem(result, lens) {
     clearSystem();
-    const entry = lens === "system" ? result.system_graph : result.graphs?.[lens];
+    const cross = lens === "cross_file_view" ? window.CodeAnalyzerCrossFileView?.project(result) : null;
+    const entry = lens === "cross_file_view" ? cross : lens === "system" ? result.system_graph : result.graphs?.[lens];
     const view = entry?.graph_view;
     if (!view || !Array.isArray(entry.evidence) || !Array.isArray(view.nodes) || !Array.isArray(view.edges)) return;
     systemPanel.hidden = false;
@@ -587,12 +650,22 @@
       item.label = `${path} · ${item.record.kind} · ${item.record.label || item.record.id}${endpoints}`;
       item.search = item.label.toLowerCase();
     }
-    const ctx = systemContext = {result,lens,view,files,nodes,edges,evidence,entries,roots};
+    const ctx = systemContext = {result,lens,view,files,nodes,edges,evidence,entries,roots,cross};
+    if (cross) {
+      crossPanel.hidden = false;
+      const all = document.createElement("option");
+      all.value = ""; all.textContent = "All outcomes"; crossStatus.appendChild(all);
+      for (const status of [...new Set(result.cross_file_candidates.references.map(o => o.status))].sort()) {
+        const option = document.createElement("option");
+        option.value = status; option.textContent = status.replaceAll("_"," "); crossStatus.appendChild(option);
+      }
+      renderCross();
+    }
     systemFilter.value = "";
     renderSystemRecords();
     const active = () => groupResult === result && systemContext === ctx && attempt === systemAttempt;
     const summary = `${view.nodes.length} nodes · ${view.edges.length} relationships · ${result.complete ? "complete reviewed scope" : "partial analysis"}. ` +
-      (lens === "system" ? "All reviewed file statuses; links are unverified ATLAS candidates only." : lens === "control_flow_view" ? `Provider control flow for ${result.control_flow_coverage?.files_with_model ?? "available"} of ${result.files.length} files; ${result.control_flow_coverage?.partial_models ?? "unknown"} partial models. Membership edges are not transfers. Not runtime execution evidence.` : "Retained file graphs; no verified execution or dependency claims.");
+      (lens === "cross_file_view" ? `Cross-file candidates only. ${cross.missing} references lack graph nodes; all outcomes are available below. No verified dependencies. ` : lens === "system" ? "All reviewed file statuses; links are unverified ATLAS candidates only." : lens === "control_flow_view" ? `Provider control flow for ${result.control_flow_coverage?.files_with_model ?? "available"} of ${result.files.length} files; ${result.control_flow_coverage?.partial_models ?? "unknown"} partial models. Membership edges are not transfers. Not runtime execution evidence.` : "Retained file graphs; no verified execution or dependency claims.");
     systemStatus.textContent = summary;
     if (!view.nodes.length) return;
     try {
@@ -810,7 +883,7 @@
       }
       if (result.system_graph) {
         for (const option of systemMode.querySelectorAll("option")) {
-          option.disabled = option.value !== "system" && !result.graphs?.[option.value];
+          option.disabled = option.value === "cross_file_view" ? !result.cross_file_candidates : option.value !== "system" && !result.graphs?.[option.value];
         }
         void showSystem(result, "system");
       }

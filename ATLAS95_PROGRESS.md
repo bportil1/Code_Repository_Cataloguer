@@ -730,3 +730,15 @@ Relationship navigation uses the current snapshot and view.
 The list describes the active projection and inherits its analysis
 limitations. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-56 cross-file visualization.
+
+## ATLAS95-56 — cross-file visualization
+
+Adds a focused group graph lens for retained cross-file candidate links and
+reference nodes. Browse all reference outcomes by status, including unresolved
+and ineligible references, and navigate to retained source endpoints. The
+projection preserves original evidence and analysis revision. References
+without graph nodes remain available in the outcome list.
+
+Links remain unverified identity candidates. JavaScript projection checks
+and syntax checks pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-57 search and filtering.

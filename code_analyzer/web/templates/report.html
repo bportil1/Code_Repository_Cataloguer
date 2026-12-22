@@ -342,6 +342,7 @@
               <label for="atlas-system-mode">Group view</label>
               <select id="atlas-system-mode">
                 <option value="system">File overview and candidate links</option>
+                <option value="cross_file_view" disabled>Cross-file candidate links and references</option>
                 <option value="ast_graph_view">Combined detailed AST</option>
                 <option value="source_sequence_view">Combined source sequence</option>
                 <option value="graph_view">Combined ATLAS candidate relationships</option>
@@ -359,6 +360,18 @@
                   <button id="atlas-system-prev" type="button">Previous</button>
                   <span id="atlas-system-page" class="muted"></span>
                   <button id="atlas-system-next" type="button">Next</button>
+                </div>
+              </details>
+              <details id="atlas-cross-panel" hidden>
+                <summary>Cross-file reference outcomes</summary>
+                <label for="atlas-cross-status">Outcome status</label>
+                <select id="atlas-cross-status"><option value="">All outcomes</option></select>
+                <div id="atlas-cross-records" class="atlas-file-list"></div>
+                <div id="atlas-cross-detail" hidden><pre id="atlas-cross-evidence"></pre><div id="atlas-cross-actions" class="atlas-actions"></div></div>
+                <div class="atlas-actions">
+                  <button id="atlas-cross-prev" type="button">Previous</button>
+                  <span id="atlas-cross-page" class="muted"></span>
+                  <button id="atlas-cross-next" type="button">Next</button>
                 </div>
               </details>
               <section id="atlas-system-detail" aria-live="polite" hidden>

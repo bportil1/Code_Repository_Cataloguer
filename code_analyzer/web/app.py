@@ -95,6 +95,7 @@ def create_app(
                 "refactor.js",
                 "similarity.js",
                 "repository_session.js",
+                "cross_file_view.js",
                 "atlas.js",
             )
         ]
