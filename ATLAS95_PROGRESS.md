@@ -671,3 +671,15 @@ revision-checked source highlighting. Existing graph lenses remain available.
 JavaScript syntax checks and focused Python tests pass. Live browser/PAH
 acceptance remains unverified.
 Next: ATLAS95-51 comment visualization.
+
+## ATLAS95-51 — comment visualization
+
+Adds source-anchored C and B commentary records from the lossless CST.
+Multiline commentary remains a single record with its original text.
+Branch comments retain the following statement ID when available.
+
+The analysis overview exposes a collapsible Comments panel. Selecting a
+comment verifies the source revision before highlighting its span.
+Synthetic tests and JavaScript syntax checks pass. Browser/PAH acceptance
+remains unverified.
+Next: ATLAS95-52 subtree extraction.

@@ -1454,6 +1454,28 @@
       coveragePanel.hidden = false;
     }
     overview.replaceChildren(summary);
+    const comments = artifact?.standard_comment_records?.records;
+    if (comments?.length) {
+      const panel = document.createElement("details");
+      const heading = document.createElement("summary");
+      heading.textContent = `Comments · ${comments.length}`;
+      panel.appendChild(heading);
+      const owner = snapshot;
+      for (const comment of comments) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${comment.kind} · line ${comment.span.start.line}`;
+        button.addEventListener("click", () => {
+          if (snapshot !== owner || sourceStale) return;
+          clearSelection();
+          void verifySelection(comment.span, ++selectionSerial);
+        });
+        const text = document.createElement("pre");
+        text.textContent = comment.text;
+        panel.append(button, text);
+      }
+      overview.appendChild(panel);
+    }
     runStatus.textContent = requestedLanguage === "python"
       ? `Analyzed ${requestedPath}; ${snapshot.items.length} native AST records, ${snapshot.diagnostics.length} diagnostics. ${flow ? "Static/candidate control flow model available; not observed execution." : "No execution or control flow claims."}`
       : `Parsed ${requestedPath}; ${snapshot.items.length} structural candidates, ${snapshot.diagnostics.length} diagnostics. Source bytes verified before/after parsing. No IEEE 716 semantic certification.`;
