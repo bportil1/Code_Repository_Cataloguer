@@ -345,3 +345,15 @@ file-position expressions, input formats and full I/O semantics remain pending.
 No files are accessed by this analysis. Focused synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-22 conditional structures.
+
+## ATLAS95-22 — conditional structures
+
+Partial §10.1 syntax projects IF conditions, THEN and ELSE segments, END IF
+and LEAVE IF candidates. Nested conditionals are grouped within procedural
+structures. Duplicate ELSE, unmatched boundaries and unclosed IF structures
+receive diagnostics. Expressions reuse the ATLAS95-20 parser.
+
+Condition semantics, STEP target resolution, message validation and control-flow
+edges remain pending. Focused synthetic tests pass. Browser/PAH acceptance
+remains unverified.
+Next: ATLAS95-23 iterative structures.

@@ -251,6 +251,13 @@ def inspect_grammar(parsed):
                               production=tree["kind"].replace("_", "-"),
                               reference="9.3" if body[0].lexeme == "ENABLE" else "9.4",
                               io_tree=tree)
+        if body[0].lexeme in ("IF", "ELSE", "END", "LEAVE") and stmt.terminator is not None:
+            from .conditionals_716_1995 import parse_conditional
+            tree = parse_conditional(body)
+            if tree:
+                record.update(status="conditional_subset_not_conformance",
+                              production=tree["kind"].replace("_", "-"),
+                              reference="10.1", conditional_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -258,6 +265,7 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "if-then-else", "reference": "10.1", "formal_lines": "846–872"},
                 {"name": "input-output", "reference": "9.1–9.2", "formal_lines": "773–810"},
                 {"name": "calculate-statement", "reference": "8.1", "formal_lines": "719–735"},
                 {"name": "complex-signal-structure", "reference": "6.21", "formal_lines": "614–689"},
