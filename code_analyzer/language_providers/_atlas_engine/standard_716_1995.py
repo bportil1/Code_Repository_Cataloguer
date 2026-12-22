@@ -43,6 +43,7 @@ class IEEE1995Backend:
         from .symbols_716_1995 import build_symbol_table
         from .scopes_716_1995 import analyze_scopes
         from .types_716_1995 import analyze_types
+        from .control_flow_716_1995 import build_control_flow
         from .semantics_716_1995 import validate_expressions
         grammar = inspect_grammar(parsed)
         cst = build_cst(parsed)
@@ -56,7 +57,8 @@ class IEEE1995Backend:
                 "standard_symbol_table": symbols,
                 "standard_scope_analysis": analyze_scopes(ast, symbols),
                 "standard_type_analysis": analyze_types(ast, symbols),
-                "standard_expression_semantics": validate_expressions(ast)}, ()
+                "standard_expression_semantics": validate_expressions(ast),
+                "standard_control_flow": build_control_flow(ast, parsed)}, ()
 
     def project_syntax(self, lexical, evidence):
         from .typed_ast_716_1995 import project_typed_syntax

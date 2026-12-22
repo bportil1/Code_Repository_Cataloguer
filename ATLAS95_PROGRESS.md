@@ -526,3 +526,14 @@ Full operator signatures, assignment compatibility, dimensions, function
 semantics and standards conformance remain unverified. Synthetic tests pass.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-37 control-flow graph.
+
+## ATLAS95-37 — control-flow graph
+
+Adds partial per-procedural-structure graphs with entry and exit nodes,
+conditional branches, loop edges, FINISH and uniquely matched GO TO steps.
+Unresolved transfers and concurrency are reported for review.
+
+Execution semantics, LEAVE and PERFORM resolution and concurrent ordering
+remain unverified. Graphs are structural candidates. Synthetic tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-38 procedure call graph.
