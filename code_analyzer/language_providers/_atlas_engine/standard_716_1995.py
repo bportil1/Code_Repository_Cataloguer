@@ -53,6 +53,7 @@ class IEEE1995Backend:
         from .typed_ast_716_1995 import build_typed_ast
         from .ast_verification_716_1995 import verify_typed_ast
         from .semantic_verification_716_1995 import verify_semantic_evidence
+        from .graph_verification_716_1995 import verify_graphs
         from .reconciliation_716_1995 import reconcile_grammar
         from .symbols_716_1995 import build_symbol_table
         from .scopes_716_1995 import analyze_scopes
@@ -78,6 +79,13 @@ class IEEE1995Backend:
         semantic_verification = verify_semantic_evidence(ast, symbols, scopes, types, expressions, structure)
         control_flow = build_control_flow(ast, parsed)
         signal_dependencies = build_signal_dependencies(ast)
+        data_flow = build_data_flow(ast, control_flow)
+        timing = build_timing_event_graph(ast, signal_dependencies)
+        calls = build_call_graph(ast)
+        resources = build_resource_graph(ast)
+        databus = build_databus_graph(ast, parsed.to_source())
+        graph_verification = verify_graphs(ast, control_flow, data_flow, signal_dependencies,
+                                           timing, calls, resources, databus)
         return {"standard_coverage_ledger": coverage_ledger(),
                 "standard_formal_grammar": grammar,
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
@@ -85,19 +93,20 @@ class IEEE1995Backend:
                 "standard_typed_ast": ast,
                 "standard_ast_verification": structure,
                 "standard_semantic_verification": semantic_verification,
+                "standard_graph_verification": graph_verification,
                 "standard_symbol_table": symbols,
                 "standard_scope_analysis": scopes,
                 "standard_type_analysis": types,
                 "standard_expression_semantics": expressions,
                 "standard_control_flow": control_flow,
-                "standard_data_flow": build_data_flow(ast, control_flow),
+                "standard_data_flow": data_flow,
                 "standard_signal_dependencies": signal_dependencies,
-                "standard_timing_event_graph": build_timing_event_graph(ast, signal_dependencies),
-                "standard_call_graph": build_call_graph(ast),
+                "standard_timing_event_graph": timing,
+                "standard_call_graph": calls,
                 "standard_program_overview": build_overview(ast),
                 "standard_comment_records": comment_records(cst, parsed.to_source()),
-                "standard_resource_graph": build_resource_graph(ast),
-                "standard_databus_graph": build_databus_graph(ast, parsed.to_source())}, ()
+                "standard_resource_graph": resources,
+                "standard_databus_graph": databus}, ()
 
     def project_syntax(self, lexical, evidence):
         from .typed_ast_716_1995 import project_typed_syntax

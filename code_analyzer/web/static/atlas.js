@@ -1578,6 +1578,8 @@
     addLine(summary, "Control flow", flow ? `${flow.analysis_kind}; ${flow.coverage}` : "Not supplied by this provider");
     addLine(summary, "Source SHA-256", snapshot.source_sha256.slice(0, 16) + "…");
     const artifact = snapshot.provider_artifact;
+    const graphVerification = artifact?.standard_graph_verification;
+    if (graphVerification) addLine(summary, "Graph integrity", `${graphVerification.status} · ${graphVerification.issues.length} issues`);
     const semanticVerification = artifact?.standard_semantic_verification;
     if (semanticVerification) addLine(summary, "Semantic evidence", `${semanticVerification.status} · ${semanticVerification.issues.length} integrity issues`);
     const verification = artifact?.standard_ast_verification;
@@ -1631,7 +1633,7 @@
         addLine(summary, "Unresolved references", artifact.summary.unresolved_reference_count);
         addLine(summary, "Ambiguous references", artifact.summary.ambiguous_reference_count);
       }
-      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_semantic_verification:artifact.standard_semantic_verification, standard_ast_verification:artifact.standard_ast_verification, standard_coverage_ledger:artifact.standard_coverage_ledger, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, standard_transfer_evidence:artifact.standard_transfer_evidence}, null, 2);
+      coverageDetail.textContent = JSON.stringify({configuration, coverage, grammar_register:artifact.grammar_register, standard_graph_verification:artifact.standard_graph_verification, standard_semantic_verification:artifact.standard_semantic_verification, standard_ast_verification:artifact.standard_ast_verification, standard_coverage_ledger:artifact.standard_coverage_ledger, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, standard_transfer_evidence:artifact.standard_transfer_evidence}, null, 2);
       coveragePanel.hidden = false;
     }
     if (artifact?.structural_ast && requestedLanguage === "atlas") {
@@ -1666,7 +1668,7 @@
       addLine(summary, "Control flow transfers", flow.edges.length);
       const flowDetail = {configuration: flow.configuration, coverage: flow.coverage, limitations: flow.limitations};
       coverageDetail.textContent = JSON.stringify(requestedLanguage === "atlas"
-        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_semantic_verification:artifact.standard_semantic_verification, standard_ast_verification:artifact.standard_ast_verification, standard_coverage_ledger:artifact.standard_coverage_ledger, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, standard_transfer_evidence:artifact.standard_transfer_evidence, control_flow:flowDetail}
+        ? {configuration, coverage, grammar_register:artifact.grammar_register, standard_graph_verification:artifact.standard_graph_verification, standard_semantic_verification:artifact.standard_semantic_verification, standard_ast_verification:artifact.standard_ast_verification, standard_coverage_ledger:artifact.standard_coverage_ledger, standard_boundary_observations:artifact.standard_boundary_observations, standard_outer_grammar:artifact.standard_outer_grammar, standard_control_grammar:artifact.standard_control_grammar, standard_symbol_evidence:artifact.standard_symbol_evidence, standard_operation_evidence:artifact.standard_operation_evidence, standard_transfer_evidence:artifact.standard_transfer_evidence, control_flow:flowDetail}
         : {control_flow:flowDetail}, null, 2);
       coveragePanel.hidden = false;
     }

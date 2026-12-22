@@ -816,3 +816,15 @@ An internally consistent report does not verify visibility, type compatibility
 or runtime behavior. Tests cover a parsed fixture and deliberately damaged
 evidence. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-63 graph verification.
+
+## ATLAS95-63 — graph verification
+
+Adds integrity checks for control, data, signal, timing, call, resource and
+databus graph projections. The report checks endpoints, AST anchors, candidate
+links and definition names, and counts unresolved records. The single-file
+summary and evidence view expose the report.
+
+Graph integrity does not establish runtime execution or binding. Tests cover
+nonempty projections and deliberately damaged graph evidence. Browser/PAH
+acceptance remains unverified.
+Next: ATLAS95-64 cross-file verification.
