@@ -567,3 +567,11 @@ Unique same-unit matches produce edges. Ambiguous and unresolved references
 remain visible. Scope linkage and signal semantics remain unverified.
 Synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-41 resource relationship graph.
+
+## ATLAS95-41 — resource relationship graph
+
+Adds named file-resource candidates and read, write, enable and disable
+relationships from the typed AST. Names are grouped within source units.
+Physical file binding, aliasing and runtime access remain unverified.
+Synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-42 timing and event graph.
