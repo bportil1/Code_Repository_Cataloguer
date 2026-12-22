@@ -929,3 +929,20 @@ so launch-spec and route checks remain pending in this environment. No live
 PAH host, managed process supervision or interactive browser was verified.
 
 Next: ATLAS95-70 documentation and coverage report.
+
+## ATLAS95-70 — documentation and coverage report
+
+Adds a reproducible inventory report with per-section counts and optional
+rule-level JSON evidence from the original fixture suite. The current
+inventory contains 426 rule headers and 12 exact-name observations across
+11 fixtures. No production is marked conformance verified.
+
+Updates the user manual with 1995 profile selection, source-linked views,
+cross-file limitations and local acceptance commands. A regression test
+keeps the published report aligned with the generated evidence.
+
+The report measures exact-name observations in the supplied fixtures.
+It cannot establish complete grammar coverage or execution semantics.
+Live PAH and interactive browser acceptance remain unverified.
+
+Next: ATLAS95-71 final acceptance and release.

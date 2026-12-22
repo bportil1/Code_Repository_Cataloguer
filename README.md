@@ -66,7 +66,7 @@ The legacy `python codebase_catalog.py ...` command remains supported.
 4. Use **Similarity** for comparisons, complete-matrix export, duplicate candidates, and function clusters.
 5. Use **ATLAS** for supported ATLAS source files. This is read-only and does **not** turn ATLAS files into Python similarity or refactoring inputs.
 
-See [USER_MANUAL.md](USER_MANUAL.md) for workflow instructions, data interpretation, exported artifacts, safety constraints and troubleshooting.
+See [USER_MANUAL.md](USER_MANUAL.md) for workflow instructions, data interpretation, exported artifacts, safety constraints and troubleshooting. The partial 1995 profile and its verification boundaries are summarized in [ATLAS95_COVERAGE.md](ATLAS95_COVERAGE.md).
 
 ## Standalone application or PAH integration?
 

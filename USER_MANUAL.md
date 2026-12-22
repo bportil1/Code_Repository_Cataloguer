@@ -161,12 +161,11 @@ The standalone browser uses `/api/atlas/files` and `/api/atlas/analyze` for thes
 ### 6.2 Dialect selection
 
 The live dialect selector is generated from the local registered standard profiles.
-`GET /api/atlas/standard-profiles` lists the selectable partial targets and
-separately lists non-executable research targets (IEEE 716-1995, IEEE 716-1985
-and IEEE 416-1984). Planned editions and unknown vendor dialects are rejected
-by the analysis API; none silently falls back to IEEE 716-1989 or generic
-parsing. No additional dialect has been implemented by this framework.
-The generic presets remain distinct from formal dialect targets.
+`GET /api/atlas/standard-profiles` lists selectable partial targets and
+separate research targets. Select `ieee-716-1995` for the 1995 profile or
+`ieee-716-1989` for the 1989 profile. Planned editions and unknown vendor
+dialects are rejected by the analysis API. Generic presets remain separate
+from standard profiles.
 
 The default generic dollar convention and the semicolon, mixed and custom
 conventions remain available for exploratory structural inspection. Select
@@ -218,6 +217,39 @@ Both individual and group analysis accept the same profile ID
 An accepted file can yield structural candidate nodes with explicitly unverified confidence. A diagnostic records the parser's observation; it is not proof of a specific real-world hardware behavior. Source digests verify that bytes matched around local parsing, not that a multi-user repository was immutably frozen.
 
 This ATLAS path does not automatically integrate into the Python similarity matrix, Python refactoring operations or Python AST source index. For further provenance of the parser snapshot, see its bundled upstream-origin record, which will be reconciled during release cleanup.
+
+### 6.4 IEEE 716-1995 partial profile
+
+Choose the 1995 profile in the ATLAS view and analyze a local source file.
+Use **Detailed AST hierarchy** to expand typed syntax and select a node to
+navigate to its source. The source sequence and program overview provide
+other views of the same revision. Comment records preserve the complete
+comment span through the terminator. Available relationship lenses contain
+partial, source-linked evidence. Reanalyze after editing a source file.
+
+For a directory, select a source scope and use the group analysis controls.
+The 1995 profile does not resolve cross-file bindings. File containment and
+source-local relationships do not establish cross-file linkage.
+
+The AST, semantic-evidence and graph verification reports check internal
+consistency. Type compatibility, runtime behavior and complete grammar
+conformance remain unverified. See [ATLAS95_COVERAGE.md](ATLAS95_COVERAGE.md)
+for inventory counts and fixture observations. Exact-name observations
+are not verified productions.
+
+From the repository root, run the local checks with
+
+```bash
+PYTHONPATH=. python scripts/atlas95_standalone_acceptance.py
+PYTHONPATH=. python scripts/atlas95_pah_acceptance.py
+PYTHONPATH=. python scripts/atlas95_verify_large.py --statements 3000
+PYTHONPATH=. python scripts/atlas95_coverage_report.py --json
+```
+
+The standalone command accepts `--web` for Flask test-client checks.
+The host-contract command accepts `--require-web` to fail when Flask is
+missing. Neither command verifies a live PAH host or interactive browser.
+The coverage report can be regenerated without external services.
 
 ## 7. Optional source-changing function moves
 
