@@ -627,3 +627,13 @@ The representation is partial. Semantic linkage and Python/ATLAS parity
 remain unverified. Synthetic tests pass. Browser/PAH acceptance remains
 unverified.
 Next: ATLAS95-47 Python/ATLAS analytical parity.
+
+## ATLAS95-47 — Python/ATLAS analytical parity
+
+Adds provider-neutral syntax contract auditing and comparison for Python
+and ATLAS trees. Checks IDs, roots, parent cycles and source bounds, and
+reports syntax-role counts. Synthetic fixtures exercise both providers.
+
+Contract parity does not establish semantic equivalence. Cross-language
+behavioral fixtures and browser/PAH acceptance remain pending.
+Next: ATLAS95-48 canonical graph integration.
