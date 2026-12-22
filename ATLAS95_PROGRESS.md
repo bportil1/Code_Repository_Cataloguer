@@ -965,3 +965,16 @@ Live PAH instance acceptance, interactive browser acceptance and independent
 IEEE conformance review remain open. The unittest command does not collect
 pytest-only tests. Run the full project suite with the local dev dependencies
 before release approval.
+
+## ATLAS95-72 — local acceptance evidence
+
+Adds a local review record command for the outstanding live PAH and browser
+checks. Records are keyed by a fingerprint of tracked and nonignored
+untracked working-tree files and stored in the Git directory. Earlier
+records remain available when source contents change.
+
+The command records human observations with notes and leaves all checks
+pending initially. It does not verify the observations or the runtime
+environment. See INSTALL.md for commands and scope.
+
+Next: perform live acceptance on the intended machine and review the results.

@@ -197,3 +197,31 @@ available. Review the JSON report for pending checks.
 Before release approval, run `python -m pytest -q` with the local development
 dependencies, verify the interactive browser and a live PAH-managed instance,
 and review the coverage report. The 1995 profile remains partial.
+
+### Local acceptance review records
+
+After applying the patches, initialize a record for the current checkout.
+
+```bash
+python scripts/atlas95_review_evidence.py init
+python scripts/atlas95_review_evidence.py status
+```
+
+Perform the live checks in the intended environment. Record each observation
+with a short note after checking it. For example, the following command
+records a completed check only after you have performed it.
+
+```bash
+python scripts/atlas95_review_evidence.py record comment_boundaries passed --note "Checked the synthetic comment fixture in Detailed AST"
+```
+
+Available checks are `pah_instance`, `ast_navigation`, `comment_boundaries`,
+`graph_lenses` and `browser_workflow`. Use `failed` for a failed observation
+or `pending` to reopen a check. Avoid sensitive source text in notes.
+
+Records are stored under the checkout's Git directory. The identity includes
+tracked and nonignored untracked working-tree files. Ignored files and the
+runtime environment are outside the fingerprint. Changes to the fingerprint
+require a new record, while earlier records remain available in the Git
+directory. Records contain human-reported observations and do not establish
+independent IEEE conformance or automatically approve a release.
