@@ -51,6 +51,7 @@ class IEEE1995Backend:
         from .grammar_716_1995 import inspect_grammar
         from .cst_716_1995 import build_cst
         from .typed_ast_716_1995 import build_typed_ast
+        from .ast_verification_716_1995 import verify_typed_ast
         from .reconciliation_716_1995 import reconcile_grammar
         from .symbols_716_1995 import build_symbol_table
         from .scopes_716_1995 import analyze_scopes
@@ -76,6 +77,7 @@ class IEEE1995Backend:
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
                 "standard_concrete_syntax": cst,
                 "standard_typed_ast": ast,
+                "standard_ast_verification": verify_typed_ast(ast, parsed.to_source()),
                 "standard_symbol_table": symbols,
                 "standard_scope_analysis": analyze_scopes(ast, symbols),
                 "standard_type_analysis": analyze_types(ast, symbols),

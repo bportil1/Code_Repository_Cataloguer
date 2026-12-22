@@ -791,3 +791,15 @@ Fixes a crash on a bare B flag at end of input. Unterminated commentary now
 reports its source span even when the flag has no following text.
 The focused ATLAS95 suite passes. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-61 AST structural verification.
+
+## ATLAS95-61 — AST structural verification
+
+Adds a structural integrity report for the 1995 typed AST. It checks
+identities, roots, parent references and cycles, source span bounds and
+coordinates, and child containment. The single-file summary exposes the
+report and the coverage evidence includes individual issues.
+
+Verification describes tree integrity. Grammar conformance and semantics
+remain unverified. Tests cover the authored fixture suite, corrupted trees
+and a 6,000-node chain. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-62 semantic verification.
