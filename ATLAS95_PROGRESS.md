@@ -474,3 +474,15 @@ contextual interpretation and full field validation remain pending.
 Synthetic tests cover multiword names, quoted text and source round trips.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-32 formal grammar reconciliation.
+
+## ATLAS95-32 — formal grammar reconciliation
+
+Adds a source-specific reconciliation report matching observed production
+names to formal rule locators. Unmatched observations remain visible.
+Partial observations never promote a rule to verified conformance.
+The existing inventory remains unchanged.
+
+The report measures observed shapes, not complete grammar coverage.
+Synthetic reconciliation tests pass. Independent conformance review
+and browser/PAH acceptance remain unverified.
+Next: ATLAS95-33 symbol table.

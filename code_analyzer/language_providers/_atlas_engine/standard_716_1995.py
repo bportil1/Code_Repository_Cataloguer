@@ -39,10 +39,12 @@ class IEEE1995Backend:
         from .grammar_716_1995 import inspect_grammar
         from .cst_716_1995 import build_cst
         from .typed_ast_716_1995 import build_typed_ast
+        from .reconciliation_716_1995 import reconcile_grammar
         grammar = inspect_grammar(parsed)
         cst = build_cst(parsed)
         return {"standard_coverage_ledger": coverage_ledger(),
                 "standard_formal_grammar": grammar,
+                "standard_grammar_reconciliation": reconcile_grammar(grammar),
                 "standard_concrete_syntax": cst,
                 "standard_typed_ast": build_typed_ast(parsed, grammar, cst)}, ()
 
