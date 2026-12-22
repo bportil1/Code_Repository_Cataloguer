@@ -1,0 +1,3 @@
+B alternate entry $
+ 100001 FINISH $
+C note after statement $

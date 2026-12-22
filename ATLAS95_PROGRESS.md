@@ -768,3 +768,15 @@ Hashes do not authenticate the exporter or establish live source freshness.
 Exports contain private source text. Canonical round-trip, tampering, stale
 source and identity checks pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-59 standards-derived fixture suite.
+
+## ATLAS95-59 — standards-derived fixture suite
+
+Adds eleven original syntax fixtures with IEEE 716-1995 clause references,
+selected AST counts, exact comment tokens and expected diagnostic codes.
+The suite checks lexical and concrete-syntax round trips, graph parent
+references and source spans, including CRLF commentary and malformed inputs.
+
+The fixtures cover supported syntax subsets and recovery behavior. They
+provide regression evidence and do not establish full IEEE conformance.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-60 comment and lexer regression suite.

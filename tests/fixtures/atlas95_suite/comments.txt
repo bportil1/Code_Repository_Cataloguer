@@ -1,0 +1,4 @@
+C annotation spanning
+two lines with punctuation, $
+C second note $
+ 100001 FINISH $
