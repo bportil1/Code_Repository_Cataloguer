@@ -38,6 +38,11 @@ def atlas_syntax_response(relative, root, config):
         from .language_providers._atlas_engine.standard_profiles import require_standard_profile
         from .control_flow import attach_control_flow
         backend = require_standard_profile(config.standard_profile).backend
+        if config.standard_profile == "ieee-716-1995":
+            from .program_graph_presentation import program_graph_view
+            response["program_graph_view"] = program_graph_view(
+                snapshot["provider_artifact"], relative_path=snapshot["relative_path"],
+                source_revision=views["ast_graph_view"]["source_revision"])
         flow = backend.flow(snapshot['provider_artifact'], views['ast_graph_view']['source_revision'])
         if flow is not None:
             response = attach_control_flow(response, flow)

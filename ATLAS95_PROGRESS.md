@@ -637,3 +637,15 @@ reports syntax-role counts. Synthetic fixtures exercise both providers.
 Contract parity does not establish semantic equivalence. Cross-language
 behavioral fixtures and browser/PAH acceptance remain pending.
 Next: ATLAS95-48 canonical graph integration.
+
+## ATLAS95-48 — canonical graph integration
+
+Adds a revision-bound shared graph-view projection for the partial 1995
+program representation. The single-file analysis response exposes
+program_graph_view alongside existing syntax and candidate views.
+Source anchors retain local node IDs and spans. Structural and control
+relationships remain explicitly distinguished.
+
+The view is available in the response. UI lens selection and browser/PAH
+acceptance remain unverified. Synthetic integration tests pass.
+Next: ATLAS95-49 hierarchical program overview.
