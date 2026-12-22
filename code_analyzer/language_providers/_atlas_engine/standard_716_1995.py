@@ -51,6 +51,7 @@ class IEEE1995Backend:
         from .symbols_716_1995 import build_symbol_table
         from .scopes_716_1995 import analyze_scopes
         from .types_716_1995 import analyze_types
+        from .overview_716_1995 import build_overview
         from .call_graph_716_1995 import build_call_graph
         from .resources_716_1995 import build_resource_graph
         from .databus_graph_716_1995 import build_databus_graph
@@ -79,6 +80,7 @@ class IEEE1995Backend:
                 "standard_signal_dependencies": signal_dependencies,
                 "standard_timing_event_graph": build_timing_event_graph(ast, signal_dependencies),
                 "standard_call_graph": build_call_graph(ast),
+                "standard_program_overview": build_overview(ast),
                 "standard_resource_graph": build_resource_graph(ast),
                 "standard_databus_graph": build_databus_graph(ast, parsed.to_source())}, ()
 

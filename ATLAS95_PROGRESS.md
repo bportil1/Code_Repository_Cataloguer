@@ -649,3 +649,14 @@ relationships remain explicitly distinguished.
 The view is available in the response. UI lens selection and browser/PAH
 acceptance remain unverified. Synthetic integration tests pass.
 Next: ATLAS95-49 hierarchical program overview.
+
+## ATLAS95-49 — hierarchical program overview
+
+Adds a structural overview of units, preambles, procedures and nested
+control segments. Each container records direct statement-kind counts
+and child containers. The single-file response exposes a revision-bound
+overview_graph_view with source anchors in the shared graph format.
+
+Overview coverage remains partial. UI lens selection and browser/PAH
+acceptance remain unverified. Synthetic tests pass.
+Next: ATLAS95-50 detailed AST viewer.
