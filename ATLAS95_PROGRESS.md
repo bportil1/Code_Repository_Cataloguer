@@ -559,3 +559,11 @@ Name matching does not resolve aliases or scopes. Statement-internal
 ordering, procedure effects and non-assignment writes remain unmodeled.
 Synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-40 per roadmap.
+
+## ATLAS95-40 — signal dependency graph
+
+Adds static named-reference candidates for signals, events and timers.
+Unique same-unit matches produce edges. Ambiguous and unresolved references
+remain visible. Scope linkage and signal semantics remain unverified.
+Synthetic tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-41 resource relationship graph.

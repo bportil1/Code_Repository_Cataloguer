@@ -45,6 +45,7 @@ class IEEE1995Backend:
         from .types_716_1995 import analyze_types
         from .call_graph_716_1995 import build_call_graph
         from .data_flow_716_1995 import build_data_flow
+        from .signal_dependencies_716_1995 import build_signal_dependencies
         from .control_flow_716_1995 import build_control_flow
         from .semantics_716_1995 import validate_expressions
         grammar = inspect_grammar(parsed)
@@ -63,6 +64,7 @@ class IEEE1995Backend:
                 "standard_expression_semantics": validate_expressions(ast),
                 "standard_control_flow": control_flow,
                 "standard_data_flow": build_data_flow(ast, control_flow),
+                "standard_signal_dependencies": build_signal_dependencies(ast),
                 "standard_call_graph": build_call_graph(ast)}, ()
 
     def project_syntax(self, lexical, evidence):
