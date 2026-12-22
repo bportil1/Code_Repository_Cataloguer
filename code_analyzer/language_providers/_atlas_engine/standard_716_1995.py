@@ -41,15 +41,18 @@ class IEEE1995Backend:
         from .typed_ast_716_1995 import build_typed_ast
         from .reconciliation_716_1995 import reconcile_grammar
         from .symbols_716_1995 import build_symbol_table
+        from .scopes_716_1995 import analyze_scopes
         grammar = inspect_grammar(parsed)
         cst = build_cst(parsed)
         ast = build_typed_ast(parsed, grammar, cst)
+        symbols = build_symbol_table(ast)
         return {"standard_coverage_ledger": coverage_ledger(),
                 "standard_formal_grammar": grammar,
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
                 "standard_concrete_syntax": cst,
                 "standard_typed_ast": ast,
-                "standard_symbol_table": build_symbol_table(ast)}, ()
+                "standard_symbol_table": symbols,
+                "standard_scope_analysis": analyze_scopes(ast, symbols)}, ()
 
     def project_syntax(self, lexical, evidence):
         from .typed_ast_716_1995 import project_typed_syntax

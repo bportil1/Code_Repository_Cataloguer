@@ -497,3 +497,12 @@ Visibility, namespace rules, external linkage and reference resolution
 remain pending. Duplicate warnings are candidates for review.
 Synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-34 scope and lifetime.
+
+## ATLAS95-34 — scope and lifetime
+
+Adds structural scope-chain lookup for data-reference candidates.
+Nearest-scope matches, ambiguities and unresolved references are reported
+with AST links. Visibility, linkage, namespace rules and runtime storage
+duration remain unverified. Synthetic lookup tests pass.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-35 type and dimension analysis.
