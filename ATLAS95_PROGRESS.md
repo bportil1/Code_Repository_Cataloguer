@@ -855,3 +855,19 @@ behavioral equivalence. Tests cover Python, both IEEE profiles, generic
 ATLAS, mismatched metadata and historical snapshots.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-66 performance and scalability.
+
+## ATLAS95-66 — performance and scalability
+
+Optimizes CST source-span conversion and source-ordered field association.
+Adds a synthetic benchmark for full analysis or CST construction and
+regression checks for field association and source reconstruction.
+
+A local 5,000-statement CST benchmark produced identical output hashes.
+Median CST time was 1.43 s before and 1.21 s after over three measured runs.
+Full-analysis timing at 1,000 statements showed no clear improvement.
+These timings are environment dependent. Browser/PAH performance remains
+unverified.
+
+Run locally from the project root with
+`PYTHONPATH=. python scripts/atlas95_benchmark.py --stage cst --statements 5000 --repeat 3 --digest`.
+Next: ATLAS95-67 large-program verification.

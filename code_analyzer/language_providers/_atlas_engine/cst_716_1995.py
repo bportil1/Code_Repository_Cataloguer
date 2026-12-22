@@ -7,7 +7,7 @@ observations are annotations, never duplicated source-bearing children.
 """
 from __future__ import annotations
 
-from dataclasses import asdict
+from collections import deque
 
 from .ast import GroupNode, TokenNode
 from .tokens import TokenKind
@@ -15,9 +15,14 @@ from .tokens import TokenKind
 SCHEMA = "code-analyzer.atlas.ieee716-1995.cst@1"
 
 
+def _span_dict(span):
+    # SourcePosition contains only integer coordinates.
+    return {"start": vars(span.start).copy(), "end": vars(span.end).copy()}
+
+
 def _leaf(token):
     return {"kind": "token", "token_kind": token.kind.value,
-            "text": token.lexeme, "span": asdict(token.span)}
+            "text": token.lexeme, "span": _span_dict(token.span)}
 
 
 def _element(element):
@@ -28,7 +33,7 @@ def _element(element):
         children.extend(_element(child) for child in element.children)
         if element.closer is not None:
             children.append(_leaf(element.closer))
-        return {"kind": "delimiter_group", "span": asdict(element.span),
+        return {"kind": "delimiter_group", "span": _span_dict(element.span),
                 "balanced": element.closer is not None, "children": children}
     raise TypeError(type(element).__name__)
 
@@ -74,19 +79,23 @@ def build_cst(parsed):
     fields, _ = inspect_fields(source, lexical)
     # Field records may omit incomplete trivia-only tails; map them by overlap,
     # not by position or assumed 1:1 statement counts.
-    field_records = list(fields)
+    field_records = deque(fields)
     children = []
     for idx, statement in enumerate(parsed.statements, 1):
         statement_nodes = _top_level_fields(statement.elements)
         if statement.terminator is not None:
             statement_nodes.append({"kind": "terminator", "children": [_leaf(statement.terminator)]})
         rendered = {"kind": "statement", "id": f"stmt-{idx:06d}",
-                    "span": asdict(statement.span), "terminated": statement.terminator is not None,
+                    "span": _span_dict(statement.span), "terminated": statement.terminator is not None,
                     "children": statement_nodes}
         # Safe metadata: no duplication of source bytes in the child stream.
-        relevant = next((r for r in field_records
-                         if r.span.start.offset >= statement.span.start.offset
-                         and r.span.end.offset <= statement.span.end.offset), None)
+        # Both streams are source ordered. Earlier observations cannot
+        # belong to this or any subsequent statement.
+        while field_records and field_records[0].span.start.offset < statement.span.start.offset:
+            field_records.popleft()
+        relevant = None
+        if field_records and field_records[0].span.end.offset <= statement.span.end.offset:
+            relevant = field_records.popleft()
         if relevant is not None:
             if relevant.kind in ("comment", "branch_comment"):
                 rendered["terminated"] = relevant.terminated
@@ -98,7 +107,6 @@ def build_cst(parsed):
                                         "number_form": relevant.number_form,
                                         "verb_candidate": relevant.verb,
                                         "recognition": "lexical_only"}
-            field_records.remove(relevant)
         if _text(rendered) != statement.text:
             raise ValueError(f"CST statement reconstruction failed: {idx}")
         children.append(rendered)
