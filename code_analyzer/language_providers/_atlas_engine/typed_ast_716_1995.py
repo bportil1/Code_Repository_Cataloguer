@@ -162,7 +162,7 @@ def build_typed_ast(parsed, grammar, cst):
         record = records.get(node.get("statement_id"), {})
         procedure = node["fields"].get("project_procedure_tree", False)
         tree = (record.get("procedure_tree") if procedure else
-                record.get("declaration_tree") or record.get("requirement_tree") or record.get("signal_tree") or record.get("event_tree") or record.get("digital_tree") or record.get("extension_tree") or record.get("complex_tree") or record.get("calculation_tree") or record.get("io_tree") or record.get("conditional_tree") or record.get("iteration_tree") or record.get("transfer_tree") or record.get("single_action_tree") or record.get("multiple_action_tree") or record.get("digital_statement_tree"))
+                record.get("declaration_tree") or record.get("requirement_tree") or record.get("signal_tree") or record.get("event_tree") or record.get("digital_tree") or record.get("extension_tree") or record.get("complex_tree") or record.get("calculation_tree") or record.get("io_tree") or record.get("timing_tree") or record.get("conditional_tree") or record.get("iteration_tree") or record.get("transfer_tree") or record.get("single_action_tree") or record.get("multiple_action_tree") or record.get("digital_statement_tree"))
         if not tree or (not procedure and node["kind"] not in ("unparsed_statement", "preamble_statement_candidate")):
             continue
         node.update(kind=tree["kind"], name=tree["name"], status="partial_grammar",
@@ -199,6 +199,8 @@ def build_typed_ast(parsed, grammar, cst):
     group_main_procedures(nodes, parsed, positions, add)
     from .iterations_716_1995 import group_control_structures
     group_control_structures(nodes, records, positions, add, diagnostics)
+    from .timing_716_1995 import group_timing
+    group_timing(nodes, records, positions, add, diagnostics)
 
     summary = {"node_count": len(nodes),
                "node_kinds": dict(sorted(Counter(n["kind"] for n in nodes).items())),

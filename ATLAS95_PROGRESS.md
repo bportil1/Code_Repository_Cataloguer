@@ -424,3 +424,16 @@ validation remain pending. These candidates do not establish conformance
 or execute digital operations. Synthetic tests cover nesting, malformed
 fields and source round trips. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-28 timing and concurrency.
+
+## ATLAS95-28 — timing and concurrency
+
+Partial §12 static syntax projects READ TIMER, RESET TIMER and WAIT FOR
+statements. DO SIMULTANEOUS and DO TIMED DIGITAL headers and END DO
+are grouped within procedural segments, with diagnostics for unmatched
+or unclosed DO boundaries. Timing fields remain source-anchored candidates.
+
+Time-quantity, scheduling, concurrency and timer reference semantics remain
+pending. No timing or concurrent tasks are executed. Synthetic tests cover
+timer forms, nested DO structures, recovery and source round trips.
+Browser/PAH acceptance remains unverified.
+Next: ATLAS95-29 databus operations.
