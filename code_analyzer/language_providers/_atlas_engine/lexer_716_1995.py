@@ -35,16 +35,16 @@ class Standard1995Scanner(_Scanner):
         the commentary as executable tokens. B remains a separate flag token.
         """
         start = self.index
+        start_position = self.pos()
         close = self.source.find("$", start + 1)
         end = len(self.source) if close < 0 else close + 1
         if flag == "B":
             self.emit(TokenKind.FLAG, start + 1)
             if self.index < end:
                 self.emit(TokenKind.COMMENT, end)
-            span = SourceSpan(self.tokens[-2].span.start, self.tokens[-1].span.end)
         else:
             self.emit(TokenKind.COMMENT, end)
-            span = self.tokens[-1].span
+        span = SourceSpan(start_position, self.pos())
         if close < 0:
             self.diagnostics.append(LexDiagnostic(
                 "IEEE1995_UNTERMINATED_COMMENTARY", "error",

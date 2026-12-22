@@ -780,3 +780,14 @@ The fixtures cover supported syntax subsets and recovery behavior. They
 provide regression evidence and do not establish full IEEE conformance.
 Browser/PAH acceptance remains unverified.
 Next: ATLAS95-60 comment and lexer regression suite.
+
+## ATLAS95-60 — comment and lexer regression suite
+
+Adds source-position and round-trip checks for multiline C/B commentary,
+CRLF, literal recovery, digital numbers and deterministic malformed inputs.
+The suite checks comment records and branch associations through the CST.
+
+Fixes a crash on a bare B flag at end of input. Unterminated commentary now
+reports its source span even when the flag has no following text.
+The focused ATLAS95 suite passes. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-61 AST structural verification.
