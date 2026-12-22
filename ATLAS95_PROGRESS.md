@@ -890,3 +890,23 @@ Run locally from the project root with
 Add `--memory` to measure peak traced Python allocations.
 
 Next: ATLAS95-68 standalone acceptance.
+
+## ATLAS95-68 — standalone acceptance
+
+Adds a local acceptance command using disposable original source files.
+It exercises the standalone single-file view API, revision alignment,
+multiword comments, Python syntax navigation, directory inventory, and
+canonical export with stale-source rejection. The optional `--web` mode
+also checks Flask routes through the in-process test client.
+
+Run from the project root with
+`PYTHONPATH=. python scripts/atlas95_standalone_acceptance.py`.
+Add `--web` after installing the local web dependencies. The command emits
+a JSON report and exits nonzero when a requested check fails.
+
+Core acceptance passed locally. Flask was unavailable in the validation
+environment, so web route acceptance remains unverified there. A Flask
+test-client pass would still leave interactive browser acceptance pending.
+No PAH integration or full IEEE conformance is established by this report.
+
+Next: ATLAS95-69 PAH integration acceptance.
