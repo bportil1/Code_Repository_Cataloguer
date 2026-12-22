@@ -354,7 +354,8 @@
               <details id="atlas-system-records-panel">
                 <summary>Browse graph records without the viewer</summary>
                 <label for="atlas-system-filter">Filter nodes and relationships</label>
-                <input id="atlas-system-filter" type="search" placeholder="File, kind, or name">
+                <input id="atlas-system-filter" type="search" placeholder="e.g. path:main.as kind:edge">
+                <p class="muted">Search words or use name:, kind:, id:, status:, path:, source:, target:, type:. Quote values containing spaces.</p>
                 <div id="atlas-system-records" class="atlas-file-list"></div>
                 <div class="atlas-actions">
                   <button id="atlas-system-prev" type="button">Previous</button>
@@ -364,6 +365,8 @@
               </details>
               <details id="atlas-cross-panel" hidden>
                 <summary>Cross-file reference outcomes</summary>
+                <label for="atlas-cross-search">Search reference outcomes</label>
+                <input id="atlas-cross-search" type="search" placeholder="e.g. path:main.as status:ambiguous">
                 <label for="atlas-cross-status">Outcome status</label>
                 <select id="atlas-cross-status"><option value="">All outcomes</option></select>
                 <div id="atlas-cross-records" class="atlas-file-list"></div>
@@ -425,8 +428,14 @@
             <div id="atlas-source-matches" aria-live="polite"></div>
             <pre id="atlas-source-excerpt" aria-label="Verified selected source text" hidden></pre>
           </section>
-          <label for="atlas-node-search">Filter structural nodes</label>
-          <input id="atlas-node-search" type="search" placeholder="Kind, name or line">
+          <label for="atlas-node-search">Search graph records</label>
+          <input id="atlas-node-search" type="search" placeholder='e.g. kind:statement line:10-20'>
+          <p class="muted">Search words or use name:, kind:, id:, status:, path:, parent:, source:, target:, type:, line:. Quote values containing spaces.</p>
+          <div class="atlas-actions">
+            <button id="atlas-node-prev" type="button">Previous</button>
+            <span id="atlas-node-page" class="muted"></span>
+            <button id="atlas-node-next" type="button">Next</button>
+          </div>
           <div id="atlas-node-list" class="atlas-node-list"></div>
           <div id="atlas-node-detail" class="atlas-node-detail" aria-live="polite"></div>
           <h3>Parser diagnostics</h3>

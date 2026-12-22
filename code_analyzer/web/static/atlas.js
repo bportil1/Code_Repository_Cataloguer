@@ -79,6 +79,13 @@
   let graphWorkbench = null;
   let graphAttempt = 0;
   const pageSize = 100;
+  const recordSearch = window.CodeAnalyzerAtlasRecordSearch;
+  let nodeOffset = 0;
+  function nodeMatches() {
+    const match = recordSearch.compile(nodeFilter.value);
+    return tableItems.filter(n => match({id:n.id,name:n.name,kind:n.kind,status:n.confidence,
+      path:snapshot?.relative_path,parent:n.parent_id,start_line:n.start_line,end_line:n.end_line,type:"node"}));
+  }
   const scopeMode = byId("atlas-scope-mode");
   const scopePanel = byId("atlas-scope-panel");
   const scopeDirectoryPanel = byId("atlas-scope-directory-panel");
@@ -398,6 +405,7 @@
   audit("historical").addEventListener("change",clearAudit);
 
   const crossPanel = byId("atlas-cross-panel"), crossStatus = byId("atlas-cross-status");
+  const crossSearch = byId("atlas-cross-search");
   const crossRecords = byId("atlas-cross-records"), crossDetail = byId("atlas-cross-detail");
   const crossEvidence = byId("atlas-cross-evidence"), crossActions = byId("atlas-cross-actions");
   let crossOffset = 0, crossSelected = null;
@@ -407,6 +415,7 @@
     crossOffset = 0;
     crossSelected = null;
     crossStatus.replaceChildren();
+    crossSearch.value = "";
     crossRecords.replaceChildren();
     crossActions.replaceChildren();
     crossEvidence.textContent = "";
@@ -416,7 +425,11 @@
     const ctx = systemContext;
     if (!ctx || ctx.lens !== "cross_file_view") return;
     const outcomes = ctx.result.cross_file_candidates.references;
-    const filtered = outcomes.filter(o => !crossStatus.value || o.status === crossStatus.value);
+    const match = recordSearch.compile(crossSearch.value);
+    const filtered = outcomes.filter(o => (!crossStatus.value || o.status === crossStatus.value) &&
+      match({name:o.reference.name,id:o.reference.local_id,kind:o.reference.kind,status:o.status,
+        path:o.reference.path,start_line:o.reference.span?.start.line,end_line:o.reference.span?.end.line,
+        target:o.targets.map(t => t.path + " " + t.name).join(" ")}));
     const page = filtered.slice(crossOffset,crossOffset+pageSize);
     crossRecords.replaceChildren();
     for (const outcome of page) {
@@ -453,6 +466,7 @@
     byId("atlas-cross-prev").disabled = crossOffset === 0;
     byId("atlas-cross-next").disabled = crossOffset + pageSize >= filtered.length;
   }
+  crossSearch.addEventListener("input", () => { crossOffset = 0; crossSelected = null; crossDetail.hidden = true; renderCross(); });
   crossStatus.addEventListener("change", () => { crossOffset = 0; crossSelected = null; crossDetail.hidden = true; renderCross(); });
   byId("atlas-cross-prev").addEventListener("click", () => { crossOffset = Math.max(0,crossOffset-pageSize); renderCross(); });
   byId("atlas-cross-next").addEventListener("click", () => { if (!byId("atlas-cross-next").disabled) { crossOffset += pageSize; renderCross(); } });
@@ -507,8 +521,8 @@
     const ctx = systemContext;
     systemRecords.replaceChildren();
     if (!ctx) return;
-    const term = systemFilter.value.trim().toLowerCase();
-    const entries = ctx.entries.filter(entry => !term || entry.search.includes(term));
+    const match = recordSearch.compile(systemFilter.value);
+    const entries = ctx.entries.filter(entry => match(entry.searchRecord));
     const page = entries.slice(systemOffset, systemOffset + pageSize);
     for (const entry of page) {
       const button = document.createElement("button");
@@ -648,7 +662,12 @@
       const path = files.get(evidence.get(item.record.id).source_id).path;
       const endpoints = item.kind === "edge" ? ` · ${nodes.get(item.record.source).label} → ${nodes.get(item.record.target).label}` : "";
       item.label = `${path} · ${item.record.kind} · ${item.record.label || item.record.id}${endpoints}`;
-      item.search = item.label.toLowerCase();
+      item.searchRecord = {id:item.record.id,name:item.record.label,kind:item.record.kind,type:item.kind,
+        path:files.get(evidence.get(item.record.id).source_id).path,
+        status:cross?.byNode.get(item.record.id)?.map(o => o.status).join(" ") ||
+          evidence.get(item.record.id)?.cross_file_record?.status || item.record.group,
+        source:item.kind === "edge" ? nodes.get(item.record.source)?.label : "",
+        target:item.kind === "edge" ? nodes.get(item.record.target)?.label : ""};
     }
     const ctx = systemContext = {result,lens,view,files,nodes,edges,evidence,entries,roots,cross};
     if (cross) {
@@ -1297,10 +1316,19 @@
         if (navigation.childElementCount) nodeDetail.appendChild(navigation);
       }
     }
-    // Reveal selected row if the existing text filter hides it.
-    if (nodeId && !rows.has(nodeId) && nodeFilter.value && tableItems.some(item => item.id === nodeId)) {
-      nodeFilter.value = "";
-      showNodes();
+    // Reveal the selected row even when it lies on another result page.
+    if (nodeId && tableItems.some(item => item.id === nodeId)) {
+      let matches = nodeMatches();
+      let index = matches.findIndex(item => item.id === nodeId);
+      if (index < 0 && nodeFilter.value) {
+        nodeFilter.value = "";
+        matches = nodeMatches();
+        index = matches.findIndex(item => item.id === nodeId);
+      }
+      if (index >= 0 && (index < nodeOffset || index >= nodeOffset + pageSize || !rows.has(nodeId))) {
+        nodeOffset = Math.floor(index / pageSize) * pageSize;
+        showNodes();
+      }
     }
     updateRows();
     const row = rows.get(nodeId);
@@ -1423,9 +1451,12 @@
     nodeList.replaceChildren();
     rows.clear();
     if (!data) return;
-    const term = nodeFilter.value.trim().toLowerCase();
-    const entries = tableItems.filter(node =>
-      !term || [node.name, node.kind, node.start_line, node.end_line, node.parent_id].join(" ").toLowerCase().includes(term));
+    const page = recordSearch.page(nodeMatches(), nodeOffset, pageSize);
+    nodeOffset = page.start;
+    const entries = page.items;
+    byId("atlas-node-page").textContent = page.total ? `${page.start+1}–${page.start+entries.length} / ${page.total} records` : "0 records";
+    byId("atlas-node-prev").disabled = nodeOffset === 0;
+    byId("atlas-node-next").disabled = nodeOffset + pageSize >= page.total;
     const table = document.createElement("table");
     table.className = "atlas-node-table";
     const head = document.createElement("thead");
@@ -1726,7 +1757,9 @@
   dialectProfile.addEventListener("change", dialectChanged);
   symbolProfile?.addEventListener("change", dialectChanged);
   dialectOptions.addEventListener("input", dialectChanged);
-  nodeFilter.addEventListener("input", showNodes);
+  nodeFilter.addEventListener("input", () => { nodeOffset = 0; showNodes(); });
+  byId("atlas-node-prev").addEventListener("click", () => { nodeOffset = Math.max(0,nodeOffset-pageSize); showNodes(); });
+  byId("atlas-node-next").addEventListener("click", () => { nodeOffset += pageSize; showNodes(); });
   graphMode.addEventListener("change", () => {
     if (!snapshot) return;
     const view = semanticLens() ? semanticView() : controlLens() ? controlView : sequenceLens() ? sequenceView : treeLens() ? syntaxView : candidateView;
@@ -1736,6 +1769,7 @@
     }
     clearSelection();
     graphView = view;
+    nodeOffset = 0;
     prepareRecords();
     showNodes();
     void showGraph(snapshot, graphView, generation);

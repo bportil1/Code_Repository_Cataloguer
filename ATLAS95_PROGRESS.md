@@ -742,3 +742,16 @@ without graph nodes remain available in the outcome list.
 Links remain unverified identity candidates. JavaScript projection checks
 and syntax checks pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-57 search and filtering.
+
+## ATLAS95-57 — search and filtering
+
+Adds field queries for retained single-file and group graph record lists.
+Search names, kinds, IDs, statuses, paths, parents and endpoints, with line
+range overlap for single-file records. Cross-file outcomes also support search
+and status filtering. Single-file lists are paginated and selection reveals
+the corresponding page, clearing a filter when needed.
+
+Search filters record lists; the shared graph remains unchanged. Results
+retain the current analysis revision. JavaScript search and projection checks
+and focused ATLAS95 tests pass. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-58 canonical artifact export.
