@@ -397,3 +397,17 @@ resolution remain pending. Candidate envelopes do not establish conformance.
 Synthetic tests cover nesting, malformed fields, file-access compatibility
 and source round trips. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-26 multiple-action signal operations.
+
+## ATLAS95-26 — multiple-action signal syntax
+
+Partial §11.3 projection retains statement envelopes for APPLY, REMOVE,
+MEASURE, MONITOR, VERIFY, READ and INITIATE. Parenthesized headers and
+top-level fields preserve source spans and balanced nested parentheses.
+REMOVE ALL is represented separately. Unsupported or unbalanced forms
+remain opaque.
+
+These are candidate field envelopes. Detailed characteristic, noun,
+connection and evaluation grammars, reference resolution and semantic
+validation remain pending. Synthetic tests cover nesting, malformed forms
+and source round trips. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-27 digital operations.

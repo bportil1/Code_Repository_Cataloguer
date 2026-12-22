@@ -282,6 +282,13 @@ def inspect_grammar(parsed):
                 record.update(status="single_action_partial_not_conformance",
                               production=tree["kind"].replace("_", "-"),
                               reference="11.2", single_action_tree=tree)
+        if body[0].lexeme in ("APPLY", "REMOVE", "MEASURE", "MONITOR", "VERIFY", "READ", "INITIATE") and stmt.terminator is not None:
+            from .multiple_actions_716_1995 import parse_multiple_action
+            tree = parse_multiple_action(body)
+            if tree:
+                record.update(status="multiple_action_envelope_not_conformance",
+                              production=tree["kind"].replace("_", "-"),
+                              reference="11.3", multiple_action_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -289,6 +296,7 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "multiple-action-statements", "reference": "11.3", "formal_lines": "1074–1141"},
                 {"name": "single-action-statements", "reference": "11.2", "formal_lines": "976–1072"},
                 {"name": "go-to-statement", "reference": "10.4", "formal_lines": "925–928"},
                 {"name": "perform-statement", "reference": "10.5", "formal_lines": "930–935"},
