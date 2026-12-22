@@ -357,3 +357,16 @@ Condition semantics, STEP target resolution, message validation and control-flow
 edges remain pending. Focused synthetic tests pass. Browser/PAH acceptance
 remains unverified.
 Next: ATLAS95-23 iterative structures.
+
+## ATLAS95-23 — iterative structures
+
+Partial §§10.2–10.3 syntax projects WHILE and FOR headers, range-form
+FOR bounds and optional BY, LEAVE boundaries and END messages. IF, WHILE
+and FOR now share a nesting pass within each main procedural structure.
+Mismatched boundaries and unclosed structures receive diagnostics.
+
+Explicit FOR value lists, STEP target resolution, data-store validation,
+loop execution semantics and control-flow edges remain pending. Synthetic
+fixtures cover mixed nesting, recovery, optional increment and source
+round trips. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-24 control transfers.

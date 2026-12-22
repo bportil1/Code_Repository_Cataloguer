@@ -258,6 +258,14 @@ def inspect_grammar(parsed):
                 record.update(status="conditional_subset_not_conformance",
                               production=tree["kind"].replace("_", "-"),
                               reference="10.1", conditional_tree=tree)
+        if body[0].lexeme in ("WHILE", "FOR", "END", "LEAVE") and stmt.terminator is not None:
+            from .iterations_716_1995 import parse_iteration
+            tree = parse_iteration(body)
+            if tree:
+                record.update(status="iteration_subset_not_conformance",
+                              production=tree["kind"].replace("_", "-"),
+                              reference="10.2" if "while" in tree["kind"] else "10.3",
+                              iteration_tree=tree)
         records.append(record)
     return {"schema": "code-analyzer.atlas.ieee716-1995.formal-grammar@1",
             "status": "partial_productions_not_conformance",
@@ -265,6 +273,8 @@ def inspect_grammar(parsed):
             "registered_productions": [{"name": p.name, "reference": p.reference,
                                          "formal_lines": p.formal_lines} for p in BOUNDARY_PRODUCTIONS],
             "partial_families": [
+                {"name": "while-then", "reference": "10.2", "formal_lines": "874–895"},
+                {"name": "for-then", "reference": "10.3", "formal_lines": "897–923"},
                 {"name": "if-then-else", "reference": "10.1", "formal_lines": "846–872"},
                 {"name": "input-output", "reference": "9.1–9.2", "formal_lines": "773–810"},
                 {"name": "calculate-statement", "reference": "8.1", "formal_lines": "719–735"},
