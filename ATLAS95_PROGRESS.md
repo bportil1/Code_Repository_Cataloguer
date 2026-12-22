@@ -383,3 +383,17 @@ semantics and control-flow edges remain pending. Synthetic fixtures cover
 nested transfers, timed and simple calls, malformed forms and source
 round trips. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-25 single-action signal operations.
+
+## ATLAS95-25 — single-action signal syntax
+
+Partial §11.2 projection recognizes named event lists, DISABLE EVENT ALL,
+and named complex-signal references in ENABLE/DISABLE statements. SETUP,
+CONNECT, DISCONNECT, ARM, FETCH, CHANGE and RESET currently retain balanced
+field envelopes as explicitly named candidates. Existing file-access
+ENABLE/DISABLE forms remain separate.
+
+Noun, characteristic, connection and event-field grammars and reference
+resolution remain pending. Candidate envelopes do not establish conformance.
+Synthetic tests cover nesting, malformed fields, file-access compatibility
+and source round trips. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-26 multiple-action signal operations.
