@@ -575,3 +575,12 @@ relationships from the typed AST. Names are grouped within source units.
 Physical file binding, aliasing and runtime access remain unverified.
 Synthetic tests pass. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-42 timing and event graph.
+
+## ATLAS95-42 — timing and event graph
+
+Adds static relationships between timing/event statements and named
+timer or event reference candidates. Ambiguous and unresolved references
+remain visible. Scheduling, temporal order and runtime occurrences
+remain unverified. Synthetic tests pass. Browser/PAH acceptance remains
+unverified.
+Next: ATLAS95-43 databus relationship graph.

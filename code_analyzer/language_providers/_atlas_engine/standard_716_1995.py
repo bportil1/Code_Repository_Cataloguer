@@ -45,6 +45,7 @@ class IEEE1995Backend:
         from .types_716_1995 import analyze_types
         from .call_graph_716_1995 import build_call_graph
         from .resources_716_1995 import build_resource_graph
+        from .timing_events_716_1995 import build_timing_event_graph
         from .data_flow_716_1995 import build_data_flow
         from .signal_dependencies_716_1995 import build_signal_dependencies
         from .control_flow_716_1995 import build_control_flow
@@ -54,6 +55,7 @@ class IEEE1995Backend:
         ast = build_typed_ast(parsed, grammar, cst)
         symbols = build_symbol_table(ast)
         control_flow = build_control_flow(ast, parsed)
+        signal_dependencies = build_signal_dependencies(ast)
         return {"standard_coverage_ledger": coverage_ledger(),
                 "standard_formal_grammar": grammar,
                 "standard_grammar_reconciliation": reconcile_grammar(grammar),
@@ -65,7 +67,8 @@ class IEEE1995Backend:
                 "standard_expression_semantics": validate_expressions(ast),
                 "standard_control_flow": control_flow,
                 "standard_data_flow": build_data_flow(ast, control_flow),
-                "standard_signal_dependencies": build_signal_dependencies(ast),
+                "standard_signal_dependencies": signal_dependencies,
+                "standard_timing_event_graph": build_timing_event_graph(ast, signal_dependencies),
                 "standard_call_graph": build_call_graph(ast),
                 "standard_resource_graph": build_resource_graph(ast)}, ()
 
