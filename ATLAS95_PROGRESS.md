@@ -370,3 +370,16 @@ loop execution semantics and control-flow edges remain pending. Synthetic
 fixtures cover mixed nesting, recovery, optional increment and source
 round trips. Browser/PAH acceptance remains unverified.
 Next: ATLAS95-24 control transfers.
+
+## ATLAS95-24 — control transfers
+
+Partial §§10.4–10.6 syntax projects GO TO STEP numbers, PERFORM procedure
+references with optional TIMED DIGITAL, arguments and result targets, and
+FINISH statements. Supported forms retain source spans and participate in
+the existing nested procedural AST. Unsupported shapes remain opaque.
+
+Step and procedure target resolution, argument type checking, execution
+semantics and control-flow edges remain pending. Synthetic fixtures cover
+nested transfers, timed and simple calls, malformed forms and source
+round trips. Browser/PAH acceptance remains unverified.
+Next: ATLAS95-25 single-action signal operations.

@@ -38,7 +38,7 @@ class TypedASTTests(unittest.TestCase):
                 self.assertFalse(tree["summary"]["grammar_validated"])
 
     def test_opaque_is_not_recognized(self):
-        _, _, tree = self.parse(" 100001 CALCULATE, 1 $\n 100002 FINISH $")
+        _, _, tree = self.parse(" 100001 CALCULATE, 1 $\n 100002 FINISH, 1 $")
         self.assertEqual(2, tree["summary"]["opaque_statements"])
         self.assertFalse(any(n["kind"] == "name_literal" for n in tree["nodes"]))
 
