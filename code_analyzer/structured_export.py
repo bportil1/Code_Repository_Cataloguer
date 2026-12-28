@@ -52,6 +52,32 @@ def _diagnostics(group):
                    'ordinal': ordinal, 'diagnostic': detail}
 
 
+def _comment_inventory(group):
+    """Coverage of retained ATLAS comment candidates, including unavailable files."""
+    for row in group['files']:
+        if not row['path'].lower().endswith('.as'):
+            continue
+        artifact = row.get('analysis', {}).get('snapshot', {}).get('provider_artifact', {})
+        view = artifact.get('comment_export_records', artifact.get('standard_comment_records', artifact.get('comment_candidates')))
+        records = view.get('records') if isinstance(view, dict) else None
+        yield {'source_id': row['source_id'], 'path': row['path'],
+               'status': 'available' if isinstance(records, list) else 'unavailable',
+               'count': len(records) if isinstance(records, list) else None}
+
+
+def _comments(group):
+    for row in group['files']:
+        if not row['path'].lower().endswith('.as'):
+            continue
+        artifact = row.get('analysis', {}).get('snapshot', {}).get('provider_artifact', {})
+        view = artifact.get('comment_export_records', artifact.get('standard_comment_records', artifact.get('comment_candidates')))
+        if not isinstance(view, dict) or not isinstance(view.get('records'), list):
+            continue
+        for ordinal, record in enumerate(view['records']):
+            yield {'source_id': row['source_id'], 'path': row['path'],
+                   'source_sha256': row.get('source_sha256'), 'ordinal': ordinal, 'comment': record}
+
+
 def _file_metrics(group):
     records = group['relationship_evidence']['records']
     counts = Counter(r['source']['source_id'] for r in records)
@@ -184,6 +210,8 @@ def export_group(index, revision, destination, *, snapshot_id, allow_historical=
         jsonl('relationship_facets.jsonl', ({'relationship_id': r['id'], 'facet': facet}
               for r in records for facet in sorted(set(r['facets']))))
         jsonl('diagnostics.jsonl', _diagnostics(group))
+        jsonl('comments.jsonl', _comments(group))
+        provenance['comment_coverage'] = list(_comment_inventory(group))
         csv_entry('file_metrics.csv', ['source_id', 'language', 'file_status', 'relationship_count', 'diagnostic_count',
                   *(f'{lens}_{kind}' for lens in LENSES for kind in ('nodes', 'edges'))], _file_metrics(group))
         csv_entry('graph_metrics.csv', ['lens', 'nodes', 'edges'],

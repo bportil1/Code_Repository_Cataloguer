@@ -110,3 +110,19 @@ runtime policy immediately before each external operation.
 ## Attribution and antecedents
 
 **Documentation author: Bryan Portillo.** Code Analyzer's integrated application and research-software work are presented here with attribution to Bryan Portillo. Its ATLAS parser engine is a copied snapshot of the **prior standalone ATLAS analysis project** implementation and should not be represented as independently originated by this repository. The Python language AST facilities, dependencies and other referenced work retain their separate origins. These statements describe the documented implementation; they are not independent proof of historical contribution or ownership.
+
+### Local ATLAS comment export
+
+Run group analysis with the repository scope and ATLAS language to include all
+discovered .as files. Download the complete ZIP from Structured analytical
+export. The archive contains private source text. Keep it in a trusted local
+directory.
+
+The ZIP includes comments.jsonl and per-file comment_coverage in manifest.json.
+Comments retain their source path, hash, offsets, line positions and termination
+status. The exporter combines retained native comment records with unvalidated
+flag-column lexical candidates, including unterminated candidates. This is not
+a guarantee of full dialect coverage. Unavailable files are listed in coverage.
+Older retained snapshots must be analyzed again to obtain the new candidates.
+Historical or partial exports require explicit opt-in and a retained, verified
+snapshot. A failed or missing index cannot be repaired by the opt-in.

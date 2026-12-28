@@ -29,6 +29,22 @@ class AtlasLanguageProvider:
         relative = path.relative_to(root).as_posix()
         result = analyze_file(path, config=self._config)
         artifact = result.to_dict()
+        from ._atlas_engine.comment_view_716_1995 import lexical_comment_candidates
+        candidates = lexical_comment_candidates(result.parsed.to_source())
+        native = artifact.get("standard_comment_records", {}).get("records", [])
+        by_start = {r["span"]["start"]["offset"]: {**r, "evidence_basis": "flag_column_candidate"}
+                    for r in candidates["records"]}
+        for record in native:
+            span = record["span"]
+            start, end = span["start"]["offset"], span["end"]["offset"]
+            existing = by_start.get(start)
+            if existing is None or end >= existing["span"]["end"]["offset"]:
+                by_start[start] = {**record, "evidence_basis": "native_comment_record"}
+        artifact["comment_export_records"] = {
+            "schema": "code-analyzer.atlas.comment-export-records@1",
+            "basis": "native_records_and_unvalidated_flag_column_candidates",
+            "records": [by_start[key] for key in sorted(by_start)]}
+
         items = []
         for node in result.nodes:
             span = node.span

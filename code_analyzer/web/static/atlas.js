@@ -190,6 +190,10 @@
   const exportFormat = byId("atlas-export-format");
   const exportStatus = byId("atlas-export-status");
   let exportSerial = 0;
+  function exportEnabled() {
+    return !!groupResult?.analysis_snapshot &&
+      (groupResult.source_index?.state === "indexed" || exportHistorical?.checked === true);
+  }
   function resetExport() {
     revisionHistorical.checked = false;
     resetRevisionCheck();
@@ -197,23 +201,23 @@
     ++exportSerial;
     if (exportPanel) exportPanel.hidden = !groupResult?.analysis_snapshot;
     if (exportHistorical) exportHistorical.checked = false;
-    if (exportRun) exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    if (exportRun) exportRun.disabled = !exportEnabled();
     if (exportStatus) exportStatus.textContent = groupResult?.analysis_snapshot && groupResult.source_index?.state !== "indexed"
-      ? "Export requires a persisted snapshot. Reanalyze the group after resolving the index failure." : "";
+      ? "Historical export requires a retained snapshot. Enable the checkbox to attempt verification, or reanalyze after resolving the index failure." : "";
   }
   exportFormat?.addEventListener("change", () => {
     ++exportSerial;
-    exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    exportRun.disabled = !exportEnabled();
     exportStatus.textContent = "";
   });
   exportHistorical?.addEventListener("change", () => {
     ++exportSerial;
-    exportRun.disabled = !groupResult?.analysis_snapshot || groupResult.source_index?.state !== "indexed";
+    exportRun.disabled = !exportEnabled();
     exportStatus.textContent = "";
   });
   exportRun?.addEventListener("click", async () => {
     const group = groupResult;
-    if (!group?.analysis_snapshot || group.source_index?.state !== "indexed" || exportRun.disabled) return;
+    if (!group?.analysis_snapshot || !exportEnabled() || exportRun.disabled) return;
     const serial = ++exportSerial, historical = exportHistorical.checked === true;
     const canonical = exportFormat.value === "json";
     const active = () => groupResult === group && serial === exportSerial;
@@ -242,7 +246,7 @@
       exportStatus.textContent = `Download requested · ${state} evidence · ${snapshotId}. Archive includes retained source text.`;
     } catch (error) {
       if (active()) exportStatus.textContent = `Export failed: ${error.message}`;
-    } finally { if (active()) exportRun.disabled = false; }
+    } finally { if (active()) exportRun.disabled = !exportEnabled(); }
   });
   const groupCandidates = byId("atlas-group-candidates");
   const groupCandidateEvidence = byId("atlas-group-candidate-evidence");

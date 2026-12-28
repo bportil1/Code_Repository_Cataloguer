@@ -33,3 +33,34 @@ def comment_records(cst, source):
     records.reverse()
     return {"schema": "code-analyzer.atlas.ieee716-1995.comments@1",
             "records": records, "status": "lossless_comment_candidates"}
+
+
+def lexical_comment_candidates(source):
+    """Flag-column candidates for profiles without a retained comment view.
+
+    Uses the 1995 bootstrap scanner as a lexical aid. This is not a claim of
+    conformance for other dialects or of complete comment recognition.
+    """
+    from dataclasses import asdict
+    from .lexer_716_1995 import Standard1995Scanner
+    from .lexer import LexerConfig
+    from .tokens import TokenKind
+    scanner = Standard1995Scanner(source, LexerConfig())
+    scanner.scan()
+    records = []
+    previous = None
+    for token in scanner.tokens:
+        if token.kind == TokenKind.COMMENT:
+            branch = (previous is not None and previous.kind == TokenKind.FLAG
+                      and previous.lexeme == "B" and previous.span.end.offset == token.span.start.offset)
+            start = previous.span.start if branch else token.span.start
+            span = {"start": asdict(start), "end": asdict(token.span.end)}
+            text = source[start.offset:token.span.end.offset]
+            records.append({"id": "comment-candidate-" + str(start.offset),
+                            "kind": "branch" if branch else "comment", "span": span,
+                            "text": text, "terminated": text.endswith("$"),
+                            "following_statement_id": None})
+        previous = token
+    return {"schema": "code-analyzer.atlas.comment-candidates@1", "records": records,
+            "status": "unvalidated_flag_column_candidates",
+            "basis": "ieee716_1995_bootstrap_scanner"}
